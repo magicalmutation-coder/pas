@@ -301,13 +301,16 @@
       "version": "1.0",
       "author": "magicalmutation-coder",
       "certified": false,
-      "sha256": "007a19d221908f5acdbfdee5b5ed867dd1d9fff0cafbfb47b683c464b53e8eea",
+      "sha256": "5c31a7a4d174a680c6281ed9e43e48bc258afc9e04cc17cb86c2ed9480646e1c",
       "hashAlgo": "content-lf-sha256/1",
       "permissions": [],
       "capabilities": [
         "http.routes",
         "page.sameorigin",
         "server.code"
+      ],
+      "requires": [
+        "docker"
       ]
     }
   ]

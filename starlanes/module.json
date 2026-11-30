@@ -43,5 +43,8 @@
     "slash": []
   },
   "author": "magicalmutation-coder",
-  "certified": false
+  "certified": false,
+  "requires": [
+    "docker"
+  ]
 }
