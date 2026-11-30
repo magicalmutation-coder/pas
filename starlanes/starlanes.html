@@ -31,6 +31,8 @@
   <header>
     <h1>StarLanes</h1>
     <span id="status" class="pill">checking…</span>
+    <span id="captain" class="pill" style="display:none"></span>
+    <span id="galaxy" class="pill" style="display:none"></span>
     <span id="note"></span>
     <div class="bar">
       <a id="open" class="btn" href="#" target="_blank" rel="noopener">open in a tab</a>
@@ -55,6 +57,8 @@
     const gameUrl = location.protocol + '//' + location.hostname + ':' + GAME_PORT;
 
     const $s = document.getElementById('status');
+    const $cap = document.getElementById('captain');
+    const $gal = document.getElementById('galaxy');
     const $n = document.getElementById('note');
     const $open = document.getElementById('open');
     const $frame = document.getElementById('frame');
@@ -78,6 +82,7 @@
           $n.textContent = r.title ? r.title : gameUrl;
           if ($frame.getAttribute('src') !== gameUrl) $frame.setAttribute('src', gameUrl);
           $down.style.display = 'none';
+          loadCaptain();
         } else {
           pill('down', 'bad');
           $n.textContent = '';
@@ -90,6 +95,29 @@
         $down.style.display = 'block';
         $why.textContent = String(e && e.message ? e.message : e);
         $frame.setAttribute('src', 'about:blank');
+      }
+    }
+
+    // Telemetry: the launcher logs in server-side as the game's owner and reads
+    // the galaxy snapshot. The page only displays what comes back - no game
+    // password is ever sent to the browser.
+    async function loadCaptain() {
+      try {
+        const r = await fetch('/api/modules/starlanes/captain', { cache: 'no-store' }).then(x => x.json());
+        if (r && r.ok && r.captain) {
+          const c = r.captain, g = r.galaxy || {};
+          $cap.textContent = c.ship + ' · ' + c.credits + 'cr · ' + c.energy + ' energy · (' + c.x + ',' + c.y + ',' + c.z + ')';
+          $cap.style.display = '';
+          $gal.textContent = (g.players || 0) + ' captains · ' + (g.sectors || 0) + ' sectors' +
+            (g.kills ? ' · ' + g.kills + ' recent kills' : '');
+          $gal.style.display = '';
+        } else {
+          $cap.style.display = 'none';
+          $gal.style.display = 'none';
+        }
+      } catch (_) {
+        $cap.style.display = 'none';
+        $gal.style.display = 'none';
       }
     }
 
