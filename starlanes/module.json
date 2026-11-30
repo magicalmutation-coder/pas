@@ -1,0 +1,47 @@
+{
+  "name": "starlanes",
+  "label": "StarLanes",
+  "description": "The space-trading game running beside the agent: a launcher page with its status, a button to open it, and the game embedded in the pane. StarLanes' AI captains are driven by the same Ollama the agent uses.",
+  "version": "1.0",
+  "enabledByDefault": true,
+  "category": "Games",
+  "symbol": "apps",
+  "tabGroup": "apps",
+  "toolsFunction": "Get-StarLanesTools",
+  "routes": true,
+  "pane": true,
+  "help": {
+    "steps": [
+      [
+        "Open the game",
+        "Apps > StarLanes. The page checks the game's health, then embeds it. The Open button opens it in its own tab, where its login, saves and links behave normally."
+      ],
+      [
+        "Start it if it is down",
+        "The game runs as a compose stack in games/ on the same machine: `cd games && docker compose up -d`. The page only reads its status; it never starts containers itself."
+      ],
+      [
+        "The AI captains",
+        "StarLanes asks an Ollama server for its captains' moves. It is pointed at the host's Ollama (STARLANES_LLM_URL, default http://host.docker.internal:11434) with STARLANES_MODEL (default gemma4:e2b-it-qat). Change those in games/docker-compose.yml and recreate the container."
+      ]
+    ],
+    "fixes": [
+      [
+        "The page says StarLanes is not reachable",
+        "The stack is down or its port changed: check `docker compose ps` in games/. The status line names the URL it tried and the error it got."
+      ],
+      [
+        "The game opens but nothing happens in it",
+        "That is the game, not the dashboard. Check whether its LLM is reachable: the host Ollama must listen on 0.0.0.0:11434, and STARLANES_MODEL must be a model it actually has."
+      ],
+      [
+        "The embedded pane is blank",
+        "Some browsers block embedding a page from another port. Press Open to use the game in its own tab; that always works."
+      ]
+    ],
+    "shortcuts": [],
+    "slash": []
+  },
+  "author": "magicalmutation-coder",
+  "certified": false
+}

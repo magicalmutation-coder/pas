@@ -292,6 +292,23 @@
       "capabilities": [
         "server.code"
       ]
+    },
+    {
+      "name": "starlanes",
+      "label": "StarLanes",
+      "description": "The space-trading game running beside the agent: a launcher page with its status, a button to open it, and the game embedded in the pane. StarLanes' AI captains are driven by the same Ollama the agent uses.",
+      "category": "Games",
+      "version": "1.0",
+      "author": "magicalmutation-coder",
+      "certified": false,
+      "sha256": "007a19d221908f5acdbfdee5b5ed867dd1d9fff0cafbfb47b683c464b53e8eea",
+      "hashAlgo": "content-lf-sha256/1",
+      "permissions": [],
+      "capabilities": [
+        "http.routes",
+        "page.sameorigin",
+        "server.code"
+      ]
     }
   ]
 }

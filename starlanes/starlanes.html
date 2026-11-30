@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StarLanes - PowerAgent</title>
+<link rel="stylesheet" href="/assets/theme.css">
+<script src="/assets/embed.js"></script>
+<style>
+  :root{--panel:#0c121b;--good:#34d399;--bad:#f87171;--warn:#fbbf24}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font:13px/1.5 var(--sans)}
+  body{padding:14px 16px 10px;display:flex;flex-direction:column;gap:10px}
+  header{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0}
+  h1{font:600 12px var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--dim);margin:0}
+  .pill{border:1px solid var(--line);border-radius:99px;padding:2px 9px;font-size:11px;color:var(--dim)}
+  .pill.good{color:#bbf7d0;border-color:rgba(52,211,153,.4)}
+  .pill.bad{color:#fecaca;border-color:rgba(248,113,113,.45)}
+  #note{color:var(--dim2);font-size:11.5px}
+  .bar{margin-left:auto;display:flex;gap:8px;align-items:center}
+  button,a.btn{font:600 12px var(--sans);padding:6px 11px;border-radius:8px;border:1px solid var(--line);
+    background:#131a2e;color:var(--txt);cursor:pointer;text-decoration:none}
+  button:hover,a.btn:hover{border-color:var(--accent,#22d3ee);color:var(--accent,#22d3ee)}
+  #frame{flex:1;width:100%;border:1px solid var(--line);border-radius:12px;background:#0a0f18}
+  #down{display:none;border:1px solid rgba(248,113,113,.35);background:rgba(248,113,113,.06);
+    border-radius:12px;padding:14px 16px;color:#fecaca;font-size:12.5px}
+  #down code{font-family:var(--mono);color:#fff;background:rgba(0,0,0,.35);padding:1px 5px;border-radius:5px}
+</style>
+</head>
+<body>
+  <header>
+    <h1>StarLanes</h1>
+    <span id="status" class="pill">checking…</span>
+    <span id="note"></span>
+    <div class="bar">
+      <a id="open" class="btn" href="#" target="_blank" rel="noopener">open in a tab</a>
+      <button id="refresh" type="button">refresh</button>
+    </div>
+  </header>
+
+  <div id="down">
+    <strong>StarLanes is not reachable.</strong>
+    <div id="downWhy" style="margin-top:6px"></div>
+    <div style="margin-top:8px">Start it on the machine that runs the agent:
+      <code>cd games &amp;&amp; docker compose up -d</code></div>
+  </div>
+
+  <iframe id="frame" title="StarLanes" src="about:blank"></iframe>
+
+  <script>
+    // The game runs on its own port, and the page has to use the host name the
+    // browser is already using - the server's view (host.docker.internal) is
+    // not resolvable here.
+    const GAME_PORT = 3100;
+    const gameUrl = location.protocol + '//' + location.hostname + ':' + GAME_PORT;
+
+    const $s = document.getElementById('status');
+    const $n = document.getElementById('note');
+    const $open = document.getElementById('open');
+    const $frame = document.getElementById('frame');
+    const $down = document.getElementById('down');
+    const $why = document.getElementById('downWhy');
+
+    $open.href = gameUrl;
+
+    function pill(text, cls) {
+      $s.textContent = text;
+      $s.className = 'pill' + (cls ? ' ' + cls : '');
+    }
+
+    async function refresh() {
+      pill('checking…', '');
+      $n.textContent = '';
+      try {
+        const r = await fetch('/api/modules/starlanes/status', { cache: 'no-store' }).then(x => x.json());
+        if (r && r.up) {
+          pill('up · ' + r.ms + ' ms', 'good');
+          $n.textContent = r.title ? r.title : gameUrl;
+          if ($frame.getAttribute('src') !== gameUrl) $frame.setAttribute('src', gameUrl);
+          $down.style.display = 'none';
+        } else {
+          pill('down', 'bad');
+          $n.textContent = '';
+          $down.style.display = 'block';
+          $why.textContent = (r && (r.error || ('HTTP ' + r.status))) || 'no answer';
+          $frame.setAttribute('src', 'about:blank');
+        }
+      } catch (e) {
+        pill('down', 'bad');
+        $down.style.display = 'block';
+        $why.textContent = String(e && e.message ? e.message : e);
+        $frame.setAttribute('src', 'about:blank');
+      }
+    }
+
+    document.getElementById('refresh').addEventListener('click', refresh);
+    refresh();
+  </script>
+</body>
+</html>
