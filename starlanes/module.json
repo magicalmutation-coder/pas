@@ -10,9 +10,7 @@
   "toolsFunction": "Get-StarLanesTools",
   "routes": true,
   "pane": true,
-  "requires": [
-    "docker"
-  ],
+  "requires": ["docker"],
   "help": {
     "steps": [
       [
@@ -52,7 +50,5 @@
     ],
     "shortcuts": [],
     "slash": []
-  },
-  "author": "magicalmutation-coder",
-  "certified": false
+  }
 }

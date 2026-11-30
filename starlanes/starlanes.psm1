@@ -31,6 +31,12 @@ $script:Sess = $null
 $script:Tel = $null
 $script:TelAt = [datetime]::MinValue
 
+# The game counts failed logins and locks an account after a few. A wrong or
+# empty password must therefore be a quiet, remembered failure - not one login
+# attempt per page refresh, which would lock the owner out of their own game.
+$script:AuthFailAt = [datetime]::MinValue
+$script:AuthFailWhy = ''
+
 function Get-StarLanesUrl {
     # The URL the server side should use. host.docker.internal is the host as
     # seen from inside this container; the browser needs the host's own name,
@@ -47,8 +53,10 @@ function Get-StarLanesCredentials {
     # documented default so a home install works with no configuration.
     $user = [string]$env:PA_STARLANES_USER
     if (-not $user) { $user = 'owner' }
+    # No fallback password on purpose. The game's default is 'admin', but a
+    # wrong guess costs a failed-login strike against the owner's own account,
+    # so an unset variable means "telemetry off", not "try the default".
     $pass = [string]$env:PA_STARLANES_PASS
-    if (-not $pass) { $pass = 'admin' }
     return [pscustomobject]@{ user = $user.Trim(); pass = $pass }
 }
 
@@ -93,6 +101,13 @@ function Connect-StarLanes {
     # `starlanes=...` cookie. The cookie is HttpOnly, which is irrelevant here:
     # this is a server-side client, not a browser.
     $c = Get-StarLanesCredentials
+    if (-not $c.pass) {
+        return [pscustomobject]@{ ok = $false; error = 'telemetry is not configured - set PA_STARLANES_PASS to the game admin password' }
+    }
+    if ($script:AuthFailWhy -and (([datetime]::UtcNow) - $script:AuthFailAt).TotalSeconds -lt 60) {
+        return [pscustomobject]@{ ok = $false; error = $script:AuthFailWhy }
+    }
+
     $client = $null
     try {
         $client = [System.Net.Http.HttpClient]::new()
@@ -102,9 +117,14 @@ function Connect-StarLanes {
         $resp = $client.PostAsync((Get-StarLanesUrl) + '/login', $body).GetAwaiter().GetResult()
         if (-not $resp.IsSuccessStatusCode) {
             $why = 'HTTP ' + [int]$resp.StatusCode
-            if ([int]$resp.StatusCode -eq 401) { $why = 'the game rejected the login - PA_STARLANES_USER / PA_STARLANES_PASS do not match its admin account' }
+            if ([int]$resp.StatusCode -eq 401) {
+                $why = 'the game rejected the login - PA_STARLANES_USER / PA_STARLANES_PASS do not match its admin account'
+                $script:AuthFailWhy = $why
+                $script:AuthFailAt = [datetime]::UtcNow
+            }
             return [pscustomobject]@{ ok = $false; error = $why }
         }
+        $script:AuthFailWhy = ''
         $raw = ''
         $vals = $null
         if ($resp.Headers.TryGetValues('Set-Cookie', [ref]$vals)) {
