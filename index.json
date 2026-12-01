@@ -298,10 +298,10 @@
       "label": "StarLanes",
       "description": "The space-trading game running beside the agent: a launcher page with its status, the game embedded in the pane, and live telemetry - my ship, credits, energy and the galaxy's captains, patrols and economy - that the agent can read with a tool. StarLanes' AI captains are driven by the same Ollama the agent uses.",
       "category": "Games",
-      "version": "1.1",
+      "version": "1.2",
       "author": "magicalmutation-coder",
       "certified": false,
-      "sha256": "f748d55bd2aae2a771693029a6e7653f9183ba3937aaad88fcfbb5a3cd20d0a5",
+      "sha256": "a3f24fe195ca53b5259f3e430cc6821d620c12a80952656831d02457f5452c4e",
       "hashAlgo": "content-lf-sha256/1",
       "permissions": [],
       "capabilities": [
