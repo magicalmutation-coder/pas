@@ -2,7 +2,7 @@
   "name": "starlanes",
   "label": "StarLanes",
   "description": "The space-trading game bundled with the agent: a launcher page with its status, the game embedded in the pane, and live telemetry - my ship, credits, energy and the galaxy's captains, patrols and economy - that the agent can read with a tool. The game runs inside this same container and its AI captains are driven by the same Ollama the agent uses.",
-  "version": "1.3",
+  "version": "1.4",
   "enabledByDefault": true,
   "category": "Games",
   "symbol": "apps",
@@ -54,5 +54,6 @@
     "slash": []
   },
   "author": "magicalmutation-coder",
-  "certified": false
+  "certified": false,
+  "removeFunction": "Remove-StarLanesApp"
 }
