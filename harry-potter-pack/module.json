@@ -2,14 +2,14 @@
   "name": "harry-potter-pack",
   "label": "Harry Potter Personality Pack",
   "description": "The Harry Potter cast as agent voices - 160 named characters plus a Shakespearean insult-and-curse voice - with a gallery of original avatars. Install it and the voices appear in Settings > Personalities and in the Chat personality dropdown; this page is the gallery and a shortcut for choosing one.",
-  "version": "1.2",
+  "version": "1.5",
   "author": "magicalmutation-coder",
   "category": "Personalities",
   "enabledByDefault": true,
   "pane": true,
   "routes": false,
   "tabGroup": "apps",
-  "symbol": "library",
+  "symbol": "book",
   "syncFunction": "Sync-HarryPotterPack",
   "personalities": true,
   "avatars": true,
@@ -40,5 +40,6 @@
     ],
     "shortcuts": [],
     "slash": []
-  }
+  },
+  "removeFunction": "Remove-HarryPotterPack"
 }

@@ -53,4 +53,58 @@ function Sync-HarryPotterPack {
     return $changed
 }
 
-Export-ModuleMember -Function @('Sync-HarryPotterPack')
+Export-ModuleMember -Function @('Sync-HarryPotterPack', 'Remove-HarryPotterPack')
+
+function Remove-HarryPotterPack {
+    # Called by the App Store on removal (module.json "removeFunction").
+    #
+    # The cast is not only this folder: Sync-HarryPotterPack copied it into
+    # agent.personalities, and jobs\personality-packs.json records the pack as
+    # applied. Removing the folder alone would leave every character in the
+    # personality list for ever - and leave the marker, so a reinstall would not
+    # put them back. Both are cleaned here.
+    #
+    # Only entries whose prompt is byte-identical to the pack's are removed: a
+    # character the operator edited, or one they wrote with the same name, is
+    # theirs and survives.
+    param($S)
+
+    $note = @()
+    $mine = @{}
+    $ids = @()
+    try {
+        $packDir = Join-Path $PSScriptRoot 'personality-packs'
+        foreach ($f in @(Get-ChildItem -LiteralPath $packDir -Filter '*.json' -File -ErrorAction SilentlyContinue)) {
+            try { $doc = [System.IO.File]::ReadAllText($f.FullName) | ConvertFrom-Json } catch { continue }
+            $id = ([string]$doc.id).Trim()
+            if ($id) { $ids += ($id + '@' + [int]$doc.version) }
+            foreach ($p in @($doc.personalities)) {
+                $n = ([string]$p.name).Trim()
+                $t = [string]$p.prompt
+                if ($n -and $t) { $mine[$n] = $t }
+            }
+        }
+    } catch { }
+
+    if ($S -and $mine.Count) {
+        try {
+            $gone = [int](Remove-PersonalityPackEntries $S $mine)
+            if ($gone -gt 0) { $note += ('' + $gone + ' character(s) removed') }
+        } catch { $note += ('could not update the personality list: ' + $_.Exception.Message) }
+    }
+
+    # Forget the pack in the merge marker so a reinstall adds its cast again.
+    try {
+        $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+        $markerPath = Join-Path (Join-Path $root 'jobs') 'personality-packs.json'
+        if ((Test-Path -LiteralPath $markerPath) -and $ids.Count) {
+            $m = [System.IO.File]::ReadAllText($markerPath) | ConvertFrom-Json
+            $applied = @($m.applied | Where-Object { $_ -and ($ids -notcontains [string]$_) })
+            [System.IO.File]::WriteAllText($markerPath, (ConvertTo-Json -InputObject ([pscustomobject]@{ applied = @($applied) }) -Depth 4))
+            $note += 'merge marker cleared'
+        }
+    } catch { }
+
+    try { [void](Reset-PersonalityPackCache) } catch { }
+    return ($note -join '; ')
+}
