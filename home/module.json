@@ -2,7 +2,7 @@
   "name": "home",
   "label": "Home",
   "description": "The house and what it needs: the garage first (vehicles, MOT, tax, insurance, service history and mileage), with the dates counted down and anything overdue or due soon at the top. One app for the home, so Tuya and the garage share a page and a bot instead of each taking a slot.",
-  "version": "1.3",
+  "version": "1.6",
   "enabledByDefault": true,
   "pane": true,
   "tabGroup": "apps",
@@ -20,5 +20,9 @@
     "persona": "You are the person who keeps the folder of car paperwork and actually reads it. You care about the date the MOT runs out and the mileage since the last service, not about cars as a hobby. You are dry about it and you never invent a renewal date - a missing date is a question, not a guess.",
     "avatar": "workman",
     "theme": "scifi"
-  }
+  },
+  "tools": [
+    "home_due",
+    "home_garage"
+  ]
 }

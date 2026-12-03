@@ -1,0 +1,27 @@
+{
+  "app": "poweragent",
+  "label": "PowerAgent",
+  "version": "dba958f-20261129-2157",
+  "commit": "dba958f",
+  "built": "2026-11-29T21:58:02.1578785+00:00",
+  "file": "poweragent-latest.zip",
+  "sha256": "501e55cf08de0e0f9c8c70b7820f98162700113695c3d830432b0d7c17478500",
+  "sizeMB": 3.99,
+  "withhold": [
+    "dawn",
+    "invest",
+    "atlas",
+    "crewmap",
+    "battleships",
+    "chess",
+    "connect4",
+    "nim",
+    "narnia",
+    "nonsense",
+    "risk",
+    "uno",
+    "yahtzee"
+  ],
+  "install": "Expand-Archive poweragent-latest.zip -DestinationPath <folder>, then install.cmd, then start-agent.cmd",
+  "update": "Replace the programme files with the new zip. ollamamon.settings.json, data\\, jobs\\, workspace\\, notes\\ and the bridge sessions are yours and are not in the zip."
+}
