@@ -1,8 +1,8 @@
 {
   "name": "starlanes",
   "label": "StarLanes",
-  "description": "The space-trading game running beside the agent: a launcher page with its status, the game embedded in the pane, and live telemetry - my ship, credits, energy and the galaxy's captains, patrols and economy - that the agent can read with a tool. StarLanes' AI captains are driven by the same Ollama the agent uses.",
-  "version": "1.2",
+  "description": "The space-trading game bundled with the agent: a launcher page with its status, the game embedded in the pane, and live telemetry - my ship, credits, energy and the galaxy's captains, patrols and economy - that the agent can read with a tool. The game runs inside this same container and its AI captains are driven by the same Ollama the agent uses.",
+  "version": "1.3",
   "enabledByDefault": true,
   "category": "Games",
   "symbol": "apps",
@@ -21,11 +21,11 @@
       ],
       [
         "Start it if it is down",
-        "The game runs as a compose stack in games/ on the same machine: `cd games && docker compose up -d`. The page only reads its status; it never starts containers itself."
+        "The game is bundled: it starts with the agent container on 127.0.0.1:3100, restarts itself if it exits, and logs to /data/logs/starlanes.log. There is no second container to start. PA_STARLANES=0 turns it off for an install that does not want it."
       ],
       [
         "The AI captains",
-        "StarLanes asks an Ollama server for its captains' moves. It is pointed at the host's Ollama (STARLANES_LLM_URL, default http://host.docker.internal:11434) with STARLANES_MODEL (default gemma4:e2b-it-qat). Change those in games/docker-compose.yml and recreate the container."
+        "StarLanes asks an Ollama server for its captains' moves. It is pointed at the host's Ollama (STARLANES_LLM_URL, default http://host.docker.internal:11434) with STARLANES_MODEL (default gemma4:e2b-it-qat). Set those in the agent's .env and restart the container; Games > AI seats in the game's own admin page picks the model per seat."
       ],
       [
         "The agent can see the game",
@@ -35,7 +35,7 @@
     "fixes": [
       [
         "The page says StarLanes is not reachable",
-        "The stack is down or its port changed: check `docker compose ps` in games/. The status line names the URL it tried and the error it got."
+        "The bundled game is not answering: check /data/logs/starlanes.log in the container. Its port is 127.0.0.1:3100 and PA_STARLANES=1 must be set. The status line names the URL it tried and the error it got."
       ],
       [
         "The game opens but nothing happens in it",
@@ -43,11 +43,11 @@
       ],
       [
         "The embedded pane is blank",
-        "Some browsers block embedding a page from another port. Press Open to use the game in its own tab; that always works."
+        "The pane loads the game through its named site (lanes.<domain>), which needs Caddy's certificate to be trusted. Press Open to use the game in its own tab; if that warns about the certificate, trust /data/caddy/storage/pki/authorities/local/root.crt."
       ],
       [
         "The page shows no captain / credits pills",
-        "Telemetry is off or refused. The launcher logs in with PA_STARLANES_USER / PA_STARLANES_PASS; if those do not match the game's admin account the game answers 401 and the launcher says so in the tool result. Change the password in games/.env (STARLANES_ADMIN_PASS, with STARLANES_ADMIN_SYNC=1), recreate the game container, and set the same value in the dashboard's .env."
+        "Telemetry is off or refused. The launcher logs in with PA_STARLANES_USER / PA_STARLANES_PASS; if those do not match the game's admin account the game answers 401 and the launcher says so in the tool result. Set STARLANES_ADMIN_SYNC=0 (default) so the game keeps its own password, and change it inside the game with /forgot or as the owner."
       ]
     ],
     "shortcuts": [],
