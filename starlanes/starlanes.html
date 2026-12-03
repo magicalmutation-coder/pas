@@ -50,11 +50,13 @@
   <iframe id="frame" title="StarLanes" src="about:blank"></iframe>
 
   <script>
-    // The game runs on its own port, and the page has to use the host name the
-    // browser is already using - the server's view (host.docker.internal) is
-    // not resolvable here.
+    // The game is bundled in this container, so the port it listens on is not
+    // published: a browser cannot reach hostname:3100 any more. The named site
+    // (lanes.<domain>, served by Caddy) is the door, and the server reports it
+    // as browserUrl. The port form stays as the fallback for an install that
+    // still runs the game as its own container.
     const GAME_PORT = 3100;
-    const gameUrl = location.protocol + '//' + location.hostname + ':' + GAME_PORT;
+    let gameUrl = location.protocol + '//' + location.hostname + ':' + GAME_PORT;
 
     const $s = document.getElementById('status');
     const $cap = document.getElementById('captain');
@@ -77,6 +79,12 @@
       $n.textContent = '';
       try {
         const r = await fetch('/api/modules/starlanes/status', { cache: 'no-store' }).then(x => x.json());
+        if (r && r.browserUrl) {
+          if (gameUrl !== r.browserUrl) {
+            gameUrl = r.browserUrl;
+            $open.href = gameUrl;
+          }
+        }
         if (r && r.up) {
           pill('up · ' + r.ms + ' ms', 'good');
           $n.textContent = r.title ? r.title : gameUrl;

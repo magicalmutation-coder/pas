@@ -53,7 +53,5 @@
     "shortcuts": [],
     "slash": []
   },
-  "author": "magicalmutation-coder",
-  "certified": false,
   "removeFunction": "Remove-StarLanesApp"
 }

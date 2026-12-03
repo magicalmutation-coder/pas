@@ -18,7 +18,7 @@ if (Test-Path -LiteralPath $script:HttpModule) {
     Import-Module $script:HttpModule -Force -DisableNameChecking -WarningAction SilentlyContinue
 }
 
-$script:StatusUrl = 'http://host.docker.internal:3100/'
+$script:StatusUrl = 'http://127.0.0.1:3100/'
 
 # One cached game session: the login cookie lasts 7 days, we refresh at 20 min
 # so a restart of the game (which keeps its users, not its sessions) is picked
@@ -46,18 +46,114 @@ function Get-StarLanesUrl {
     return $script:StatusUrl.TrimEnd('/')
 }
 
+function Get-StarLanesSetting {
+    # Settings > Games is the authority once it has a value; the environment is
+    # only the bootstrap (a fresh install has no settings entry yet). Reading the
+    # file directly keeps this module usable from a tool handler, which has no
+    # live $S to ask.
+    param([string]$Key)
+    $path = Join-Path $script:AppRoot 'ollamamon.settings.json'
+    if (-not (Test-Path -LiteralPath $path)) { return '' }
+    try {
+        $doc = Get-Content -LiteralPath $path -Raw -ErrorAction Stop | ConvertFrom-Json
+        if ($doc -and $doc.config) {
+            $prop = $doc.config.PSObject.Properties[$Key]
+            if ($prop -and $null -ne $prop.Value) { return [string]$prop.Value }
+        }
+    } catch { }
+    return ''
+}
+
 function Get-StarLanesCredentials {
-    # The game's owner account. It is the same person as the dashboard's primary
-    # user: STARLANES_ADMIN_USER seeds that name in the game, and these two
-    # variables let the launcher log in as it. Defaults match the game's own
-    # documented default so a home install works with no configuration.
-    $user = [string]$env:PA_STARLANES_USER
+    # The game's owner account. Settings > Games wins; games\.env is the
+    # bootstrap for a fresh install (and the fallback the launcher uses to push
+    # a changed Settings password into the game). No guessed default: a wrong
+    # guess costs a failed-login strike on the owner's own account.
+    $user = Get-StarLanesSetting 'games.starlanesUser'
+    if (-not $user) { $user = [string]$env:PA_STARLANES_USER }
     if (-not $user) { $user = 'owner' }
-    # No fallback password on purpose. The game's default is 'admin', but a
-    # wrong guess costs a failed-login strike against the owner's own account,
-    # so an unset variable means "telemetry off", not "try the default".
-    $pass = [string]$env:PA_STARLANES_PASS
-    return [pscustomobject]@{ user = $user.Trim(); pass = $pass }
+
+    $pass = Get-StarLanesSetting 'games.starlanesPass'
+    $fallback = [string]$env:PA_STARLANES_PASS
+    if (-not $pass) { $pass = $fallback }
+    if ($fallback -eq $pass) { $fallback = '' }
+    return [pscustomobject]@{ user = $user.Trim(); pass = $pass; fallback = $fallback }
+}
+
+function Invoke-StarLanesLogin {
+    # One login attempt. Returns {ok, cookie, status, error}; never throws.
+    param([string]$User, [string]$Password)
+    $client = $null
+    try {
+        $client = [System.Net.Http.HttpClient]::new()
+        $client.Timeout = [TimeSpan]::FromSeconds(6)
+        $json = @{ username = $User; password = $Password } | ConvertTo-Json -Compress
+        $body = [System.Net.Http.StringContent]::new($json, [System.Text.Encoding]::UTF8, 'application/json')
+        $resp = $client.PostAsync((Get-StarLanesUrl) + '/login', $body).GetAwaiter().GetResult()
+        $status = [int]$resp.StatusCode
+        if (-not $resp.IsSuccessStatusCode) {
+            return [pscustomobject]@{ ok = $false; status = $status; cookie = ''; error = ('HTTP ' + $status) }
+        }
+        $raw = ''
+        $vals = $null
+        if ($resp.Headers.TryGetValues('Set-Cookie', [ref]$vals)) {
+            foreach ($v in $vals) {
+                if ([string]$v -match '^\s*starlanes=([^;]+)') { $raw = $Matches[1] }
+            }
+        }
+        if (-not $raw) { return [pscustomobject]@{ ok = $false; status = $status; cookie = ''; error = 'login succeeded but no starlanes cookie came back' } }
+        return [pscustomobject]@{ ok = $true; status = $status; cookie = ('starlanes=' + $raw); error = '' }
+    } catch {
+        return [pscustomobject]@{ ok = $false; status = 0; cookie = ''; error = [string]$_.Exception.Message }
+    } finally {
+        if ($client) { try { $client.Dispose() } catch { } }
+    }
+}
+
+function Set-StarLanesUserPassword {
+    # Push a password into the game, so Settings > Games can be the authority.
+    # Preferred path: the game's internal endpoint and a shared service token, so
+    # no login is needed and a changed password can always be applied. Falls back
+    # to an admin session (PATCH /api/admin/users/<user>) when no token is set.
+    param([string]$Cookie, [string]$User, [string]$Password)
+
+    $token = [string]$env:PA_STARLANES_AGENT_TOKEN
+    if ($token) {
+        $client = $null
+        try {
+            $client = [System.Net.Http.HttpClient]::new()
+            $client.Timeout = [TimeSpan]::FromSeconds(6)
+            $req = [System.Net.Http.HttpRequestMessage]::new(
+                [System.Net.Http.HttpMethod]::Post,
+                (Get-StarLanesUrl) + '/api/internal/owner')
+            [void]$req.Headers.TryAddWithoutValidation('X-Agent-Token', $token)
+            $json = @{ username = $User; password = $Password } | ConvertTo-Json -Compress
+            $req.Content = [System.Net.Http.StringContent]::new($json, [System.Text.Encoding]::UTF8, 'application/json')
+            $resp = $client.SendAsync($req).GetAwaiter().GetResult()
+            if ($resp.IsSuccessStatusCode) { return [pscustomobject]@{ ok = $true; status = [int]$resp.StatusCode; via = 'token' } }
+        } catch { } finally {
+            if ($client) { try { $client.Dispose() } catch { } }
+        }
+    }
+
+    if (-not $Cookie) { return [pscustomobject]@{ ok = $false; status = 0; error = 'no service token and no admin session' } }
+    $client = $null
+    try {
+        $client = [System.Net.Http.HttpClient]::new()
+        $client.Timeout = [TimeSpan]::FromSeconds(6)
+        $req = [System.Net.Http.HttpRequestMessage]::new(
+            [System.Net.Http.HttpMethod]::Patch,
+            (Get-StarLanesUrl) + '/api/admin/users/' + [uri]::EscapeDataString($User))
+        [void]$req.Headers.TryAddWithoutValidation('Cookie', $Cookie)
+        $json = @{ password = $Password; isAdmin = $true } | ConvertTo-Json -Compress
+        $req.Content = [System.Net.Http.StringContent]::new($json, [System.Text.Encoding]::UTF8, 'application/json')
+        $resp = $client.SendAsync($req).GetAwaiter().GetResult()
+        return [pscustomobject]@{ ok = $resp.IsSuccessStatusCode; status = [int]$resp.StatusCode; via = 'admin' }
+    } catch {
+        return [pscustomobject]@{ ok = $false; status = 0; error = [string]$_.Exception.Message }
+    } finally {
+        if ($client) { try { $client.Dispose() } catch { } }
+    }
 }
 
 function Test-StarLanes {
@@ -97,49 +193,62 @@ function Test-StarLanes {
 }
 
 function Connect-StarLanes {
-    # POST /login as JSON (the login page does exactly this) and keep the
-    # `starlanes=...` cookie. The cookie is HttpOnly, which is irrelevant here:
-    # this is a server-side client, not a browser.
+    # Sign in as the game's owner and keep the `starlanes` cookie (HttpOnly is
+    # irrelevant here: this is a server-side client, not a browser).
+    #
+    # Settings > Games is authoritative. If its password no longer works but the
+    # bootstrap password in games\.env still does, the launcher pushes the
+    # Settings password into the game and retries - so changing it in the
+    # dashboard is enough, with no file edit and no restart.
     $c = Get-StarLanesCredentials
     if (-not $c.pass) {
-        return [pscustomobject]@{ ok = $false; error = 'telemetry is not configured - set PA_STARLANES_PASS to the game admin password' }
+        return [pscustomobject]@{ ok = $false; error = 'the game owner password is not set - Settings > Games (or games\.env on a fresh install)' }
     }
     if ($script:AuthFailWhy -and (([datetime]::UtcNow) - $script:AuthFailAt).TotalSeconds -lt 60) {
         return [pscustomobject]@{ ok = $false; error = $script:AuthFailWhy }
     }
 
-    $client = $null
-    try {
-        $client = [System.Net.Http.HttpClient]::new()
-        $client.Timeout = [TimeSpan]::FromSeconds(6)
-        $json = @{ username = $c.user; password = $c.pass } | ConvertTo-Json -Compress
-        $body = [System.Net.Http.StringContent]::new($json, [System.Text.Encoding]::UTF8, 'application/json')
-        $resp = $client.PostAsync((Get-StarLanesUrl) + '/login', $body).GetAwaiter().GetResult()
-        if (-not $resp.IsSuccessStatusCode) {
-            $why = 'HTTP ' + [int]$resp.StatusCode
-            if ([int]$resp.StatusCode -eq 401) {
-                $why = 'the game rejected the login - PA_STARLANES_USER / PA_STARLANES_PASS do not match its admin account'
-                $script:AuthFailWhy = $why
-                $script:AuthFailAt = [datetime]::UtcNow
-            }
-            return [pscustomobject]@{ ok = $false; error = $why }
-        }
+    $first = Invoke-StarLanesLogin -User $c.user -Password $c.pass
+    if ($first.ok) {
         $script:AuthFailWhy = ''
-        $raw = ''
-        $vals = $null
-        if ($resp.Headers.TryGetValues('Set-Cookie', [ref]$vals)) {
-            foreach ($v in $vals) {
-                if ([string]$v -match '^\s*starlanes=([^;]+)') { $raw = $Matches[1] }
+        $script:Sess = @{ cookie = $first.cookie; at = [datetime]::UtcNow }
+        return [pscustomobject]@{ ok = $true; user = $c.user; healed = $false }
+    }
+
+    # A service token means the launcher can always apply Settings, whatever the
+    # game's current password is, so no password chaining is needed.
+    if ($first.status -eq 401 -and [string]$env:PA_STARLANES_AGENT_TOKEN) {
+        $push = Set-StarLanesUserPassword -User $c.user -Password $c.pass
+        if ($push.ok) {
+            $again = Invoke-StarLanesLogin -User $c.user -Password $c.pass
+            if ($again.ok) {
+                $script:AuthFailWhy = ''
+                $script:Sess = @{ cookie = $again.cookie; at = [datetime]::UtcNow }
+                return [pscustomobject]@{ ok = $true; user = $c.user; healed = $true }
             }
         }
-        if (-not $raw) { return [pscustomobject]@{ ok = $false; error = 'login succeeded but no starlanes cookie came back' } }
-        $script:Sess = @{ cookie = 'starlanes=' + $raw; at = [datetime]::UtcNow }
-        return [pscustomobject]@{ ok = $true; user = $c.user }
-    } catch {
-        return [pscustomobject]@{ ok = $false; error = [string]$_.Exception.Message }
-    } finally {
-        if ($client) { try { $client.Dispose() } catch { } }
     }
+
+    if ($first.status -eq 401 -and $c.fallback) {
+        $alt = Invoke-StarLanesLogin -User $c.user -Password $c.fallback
+        if ($alt.ok) {
+            $push = Set-StarLanesUserPassword -Cookie $alt.cookie -User $c.user -Password $c.pass
+            if ($push.ok) {
+                $again = Invoke-StarLanesLogin -User $c.user -Password $c.pass
+                if ($again.ok) {
+                    $script:AuthFailWhy = ''
+                    $script:Sess = @{ cookie = $again.cookie; at = [datetime]::UtcNow }
+                    return [pscustomobject]@{ ok = $true; user = $c.user; healed = $true }
+                }
+            }
+        }
+    }
+
+    $why = 'the game rejected the login - check Settings > Games (owner username and password)'
+    if ($first.status -ne 401) { $why = 'the game login failed: ' + $first.error }
+    $script:AuthFailWhy = $why
+    $script:AuthFailAt = [datetime]::UtcNow
+    return [pscustomobject]@{ ok = $false; error = $why }
 }
 
 function Invoke-StarLanesApi {
@@ -147,7 +256,9 @@ function Invoke-StarLanesApi {
     # missing, stale or refused, so callers never have to think about it.
     param([string]$Path)
 
-    if (-not $script:Sess -or (([datetime]::UtcNow) - $script:Sess.at).TotalMinutes -gt 20) {
+    # Five minutes, not twenty: a password changed in Settings > Games is pushed
+    # into the game on the next sign-in, and a long-lived session would hide it.
+    if (-not $script:Sess -or (([datetime]::UtcNow) - $script:Sess.at).TotalMinutes -gt 5) {
         $c = Connect-StarLanes
         if (-not $c.ok) { return [pscustomobject]@{ ok = $false; error = $c.error } }
     }
@@ -314,16 +425,27 @@ function Invoke-ModuleRoute {
 
     if ($Method -eq 'GET' -and $action -eq 'status') {
         $s = Test-StarLanes
-        # The page needs a URL its own browser can reach; it overrides the host
-        # itself, so the server value is information, not the link.
+        # The page needs a URL its own browser can reach. The game is bundled in
+        # this container now, so its port is not published: the browser must go
+        # through the named site Caddy serves (lanes.<domain>). An install that
+        # still runs the game as its own container gets an empty value here and
+        # the page falls back to hostname:port.
+        $browser = ''
+        $lanesHost = [string]$env:PA_STARLANES_HOST
+        if (-not $lanesHost) {
+            $gamesDomain = [string]$env:PA_GAMES_DOMAIN
+            if ($gamesDomain) { $lanesHost = 'lanes.' + $gamesDomain }
+        }
+        if ($lanesHost) { $browser = 'https://' + $lanesHost }
         Send-JsonResponse $Ctx ([pscustomobject]@{
-            ok     = [bool]$s.ok
-            up     = [bool]$s.up
-            url    = $s.url
-            status = [int]$s.status
-            ms     = [int]$s.ms
-            title  = [string]$s.title
-            error  = [string]$s.error
+            ok         = [bool]$s.ok
+            up         = [bool]$s.up
+            url        = $s.url
+            browserUrl = $browser
+            status     = [int]$s.status
+            ms         = [int]$s.ms
+            title      = [string]$s.title
+            error      = [string]$s.error
         })
         return $true
     }
@@ -349,7 +471,43 @@ function Invoke-ModuleRoute {
     return $true
 }
 
+function Remove-StarLanesApp {
+    # Called by the App Store when this app is removed (module.json
+    # "removeFunction"). A folder can be moved and its routines swept, but this
+    # app also owns a running server and a database outside its folder:
+    #   * the game is a child of the container, started by entrypoint.sh, which
+    #     idles while /app/modules/starlanes is absent - so stopping the process
+    #     here is what actually ends it;
+    #   * /data/starlanes is disposable (a fresh install seeds a new galaxy), and
+    #     leaving it behind would give the next install a half-removed world.
+    # Returns a short sentence for the removal log; never throws.
+    $note = @()
+
+    $stopped = 0
+    try {
+        # The game runs on /usr/local/node20/bin/node - nothing else in this
+        # container does - so the path identifies it without guessing at cmdlines.
+        Get-Process -ErrorAction SilentlyContinue |
+            Where-Object { $_.Path -like '*/node20/*' } |
+            ForEach-Object {
+                $stopped++
+                Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue
+            }
+    } catch { }
+    $note += ('stopped ' + $stopped + ' game process(es)')
+
+    try {
+        if (Test-Path -LiteralPath '/data/starlanes') {
+            Remove-Item -LiteralPath '/data/starlanes' -Recurse -Force -ErrorAction SilentlyContinue
+            $note += 'deleted /data/starlanes'
+        }
+    } catch { $note += 'could not delete /data/starlanes' }
+
+    return ($note -join '; ')
+}
+
 Export-ModuleMember -Function @(
     'Get-StarLanesTools', 'Invoke-StarLanesStatusTool', 'Invoke-StarLanesCaptainTool',
-    'Invoke-ModuleRoute', 'Test-StarLanes', 'Get-StarLanesTelemetry', 'Connect-StarLanes'
+    'Invoke-ModuleRoute', 'Test-StarLanes', 'Get-StarLanesTelemetry', 'Connect-StarLanes',
+    'Remove-StarLanesApp'
 )
