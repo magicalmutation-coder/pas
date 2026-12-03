@@ -2,12 +2,12 @@
   "name": "games",
   "label": "Game House",
   "description": "The table where the crew and the operator play: turn-based games with a referee engine that validates every move, seats that can be human or bot, a move log, and turn notifications that respect quiet hours. Games are packs - install one from the store and it appears in the lobby.",
-  "version": "1.1",
+  "version": "1.4",
   "enabledByDefault": true,
   "pane": true,
-  "tabGroup": "apps",
+  "tabGroup": "games",
   "category": "Play",
-  "symbol": "apps",
+  "symbol": "game",
   "guidance": "turn-based games between the crew and the operator. Use games_list and games_state to see a table, games_move to play the current seat's move, and create games through the page or the games/create route. The engine validates every move; never invent a move that is not in the legal list.",
   "help": {
     "steps": [
@@ -22,6 +22,10 @@
       [
         "Get told it is your turn",
         "A notification (and the matrix line) lands when the turn passes to a human seat; quiet hours hold it until morning."
+      ],
+      [
+        "Write your own game",
+        "A pack is a folder: module.json plus a <pack>.psm1 exporting the six rules functions (and optionally Get-Metrics). docs/ADDING_GAMES.md walks through modules\\nim line by line, how to test it with tools\\test-nim.ps1, and how to publish it to the store."
       ]
     ],
     "fixes": [
@@ -41,5 +45,11 @@
   },
   "toolsFunction": "Get-GamesTools",
   "routes": true,
-  "syncFunction": "Sync-GamesSetup"
+  "syncFunction": "Sync-GamesSetup",
+  "tools": [
+    "games_list",
+    "games_move",
+    "games_state",
+    "games_tick"
+  ]
 }
