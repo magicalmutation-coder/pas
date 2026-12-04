@@ -285,6 +285,23 @@
       ]
     },
     {
+      "name": "theme",
+      "label": "Theme",
+      "description": "The dashboard's look as data: Midnight, Mutant Lab, Brass Tome and Amber Terminal, each one entry in themes.json. Choosing a theme sets the colour tokens and can add the CRT lines and the test-tube mutants down the edges - the same mutants as glyndavies.co.uk, drawn as inline SVG so there is no image to keep in step. Everything it needs is served from its own folder, so uninstalling it leaves nothing behind and the dashboard falls back to its built-in look.",
+      "category": "Look",
+      "version": "1.3",
+      "author": "magicalmutation-coder",
+      "certified": false,
+      "sha256": "54b0fc66fbbddd34458c90dce795620c4689bd5f745b0bfa27870903ae707be9",
+      "hashAlgo": "content-lf-sha256/1",
+      "permissions": [],
+      "capabilities": [
+        "http.routes",
+        "page.sameorigin",
+        "server.code"
+      ]
+    },
+    {
       "name": "tuya",
       "label": "Tuya Smart",
       "description": "Smart plugs, lights and sensors through the Tuya cloud: list devices, read their status, and send a command that appears in the allowlist. No schedules and no discovery of a command the operator has not named. Credentials live in the settings store.",

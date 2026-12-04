@@ -1,0 +1,41 @@
+{
+  "name": "theme",
+  "label": "Theme",
+  "description": "The dashboard's look as data: Midnight, Mutant Lab, Brass Tome and Amber Terminal, each one entry in themes.json. Choosing a theme sets the colour tokens and can add the CRT lines and the test-tube mutants down the edges - the same mutants as glyndavies.co.uk, drawn as inline SVG so there is no image to keep in step. Everything it needs is served from its own folder, so uninstalling it leaves nothing behind and the dashboard falls back to its built-in look.",
+  "version": "1.3",
+  "enabledByDefault": true,
+  "category": "Look",
+  "symbol": "spark",
+  "routes": true,
+  "settings": true,
+  "settingsLabel": "Theme",
+  "settingsSection": "Look",
+  "help": {
+    "steps": [
+      [
+        "Pick a look",
+        "Settings > Theme. Each card is a whole skin: colour tokens, an optional page background, and optional flourishes. Click a card to try it on that page; press use this theme to save it. Midnight is the dashboard as it shipped and is the way back."
+      ],
+      [
+        "The mutants are real, not a picture",
+        "They are inline SVG built by mutants.js from a table of palettes, faces and accessories, so they cost no requests and cannot 404. They are picked at random on every load, fizz now and then, and say something if you click one. Reduced-motion turns the animation and the tubes off by itself, and they are hidden below 1280px wide."
+      ],
+      [
+        "Add your own",
+        "Edit themes.json inside this app's folder and reload. One entry: an id, a label, a description, a three-colour swatch for the picker, a map of CSS custom properties, an optional body background, optional extra CSS, and the two switches mutants and crt. Nothing else needs to change - the picker, the stylesheet and the rails all read that file."
+      ]
+    ],
+    "fixes": [
+      [
+        "A theme did not change anything",
+        "Check Settings > Theme says which one is in use, then hard-reload (Ctrl+F5): theme.css is served no-store, but the page holding it is not. If themes.json has a syntax error the list falls back to Midnight alone - the dashboard's look is never left broken."
+      ],
+      [
+        "The tubes do not appear",
+        "They are hidden below 1280px wide by design, and off entirely when the system asks for reduced motion. Both are deliberate: they must never cover the thing you are working on."
+      ]
+    ],
+    "shortcuts": [],
+    "slash": []
+  }
+}

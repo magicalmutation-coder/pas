@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Theme - PowerAgent</title>
+<link rel="stylesheet" href="/assets/theme.css">
+<link rel="stylesheet" href="/api/modules/theme/theme.css">
+<link rel="stylesheet" href="/api/modules/theme/mutants.css">
+<script src="/assets/embed.js"></script>
+<style>
+  body{padding:2px 2px 20px}
+  h1{font:600 12px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--dim);margin:0 0 2px}
+  .sub{color:var(--dim2);font-size:12px;margin:0 0 14px;line-height:1.55;max-width:70ch}
+  .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
+  .card{
+    border:1px solid var(--line);border-radius:12px;background:var(--panel);
+    padding:12px 14px;display:flex;flex-direction:column;gap:8px;cursor:pointer;
+    transition:border-color .15s,transform .15s;position:relative
+  }
+  .card:hover{border-color:var(--cyan);transform:translateY(-2px)}
+  .card.sel{border-color:var(--cyan);box-shadow:0 0 0 1px var(--cyan) inset,0 0 18px rgba(34,211,238,.14)}
+  .card.live::after{
+    content:"in use";position:absolute;top:10px;right:10px;font:600 10px var(--mono);
+    letter-spacing:.1em;text-transform:uppercase;color:var(--green);
+    border:1px solid currentColor;border-radius:99px;padding:1px 7px;opacity:.9
+  }
+  .swatch{display:flex;height:26px;border-radius:8px;overflow:hidden;border:1px solid var(--line)}
+  .swatch i{flex:1}
+  .name{font-weight:650;font-size:14px}
+  .desc{color:var(--dim2);font-size:11.5px;line-height:1.5;margin:0}
+  .tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto}
+  .tag{font:600 10px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--dim);
+    border:1px solid var(--line);border-radius:99px;padding:1px 7px}
+  .tag.on{color:var(--txt);border-color:currentColor}
+  .bar{display:flex;align-items:center;gap:10px;margin-top:16px;flex-wrap:wrap}
+  button.go{font:600 12px var(--sans);padding:8px 16px;border-radius:9px;cursor:pointer;
+    border:1px solid var(--cyan);background:transparent;color:var(--cyan)}
+  button.go:hover{background:var(--cyan);color:#04121a}
+  button.go:disabled{opacity:.45;cursor:default}
+  .note{color:var(--dim2);font-size:11.5px}
+  .note.err{color:var(--red)}
+  .note.ok{color:var(--green)}
+  .lab{margin-top:18px;border:1px solid var(--line);border-radius:14px;background:var(--panel);padding:10px 8px 4px}
+  .lab h2{font:600 11px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--dim);margin:4px 0 0 8px}
+  .lab .mm-tube figcaption{color:var(--dim2)}
+  .lab .empty{color:var(--dim2);font-size:12px;padding:14px 10px}
+  code{font-family:var(--mono);font-size:.94em;color:var(--txt);background:rgba(255,255,255,.05);padding:0 4px;border-radius:4px}
+</style>
+</head>
+<body>
+  <h1>Theme</h1>
+  <p class="sub">
+    A theme is a set of colour tokens plus, optionally, a page background and two
+    flourishes. Click a card to try it on this page; nothing is saved until you
+    press <b>use this theme</b>. The mutants are the ones from
+    <code>glyndavies.co.uk</code> &mdash; inline SVG, a different crew every visit.
+  </p>
+
+  <div class="cards" id="cards"></div>
+
+  <div class="bar">
+    <button class="go" id="use" type="button" disabled>use this theme</button>
+    <span class="note" id="note"></span>
+  </div>
+
+  <div class="lab" id="lab" style="display:none">
+    <h2>The lab, as this theme would draw it</h2>
+    <div id="tubes"></div>
+  </div>
+
+<script src="/api/modules/theme/mutants.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+let THEMES = [], ACTIVE = '', TRY = '';
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+/* Exactly what the server would emit for this theme, so the preview is the real
+   thing rather than an approximation that drifts from Get-ThemeCss. */
+function cssFor(t) {
+  let out = '';
+  const vars = t.vars && typeof t.vars === 'object' ? t.vars : {};
+  const keys = Object.keys(vars);
+  if (keys.length) {
+    out += ':root{\n' + keys.map(k => '  ' + k + ':' + vars[k] + ';').join('\n') + '\n}\n';
+  }
+  if (t.body) out += 'body{background:' + t.body + ';background-attachment:fixed}\n';
+  if (t.css) out += t.css + '\n';
+  return out;
+}
+
+function applyPreview(id) {
+  let el = $('preview');
+  if (!el) {
+    el = document.createElement('style');
+    el.id = 'preview';
+    document.head.appendChild(el);
+  }
+  const t = THEMES.find(x => x.id === id);
+  el.textContent = t ? cssFor(t) : '';
+}
+
+function renderLab(t) {
+  const box = $('lab'), tubes = $('tubes');
+  if (!t || !t.mutants || !window.MM) { box.style.display = 'none'; tubes.innerHTML = ''; return; }
+  box.style.display = 'block';
+  tubes.innerHTML = window.MM.rowRandom(4);
+  window.MM.fizz(tubes);
+}
+
+function render() {
+  $('cards').innerHTML = THEMES.map(t => {
+    const sw = (t.swatch && t.swatch.length ? t.swatch : ['#111', '#333', '#555'])
+      .map(c => '<i style="background:' + esc(c) + '"></i>').join('');
+    const on = t.id === TRY ? ' sel' : '';
+    const live = t.id === ACTIVE ? ' live' : '';
+    return '<div class="card' + on + live + '" data-id="' + esc(t.id) + '" role="button" tabindex="0">' +
+      '<div class="swatch">' + sw + '</div>' +
+      '<div class="name">' + esc(t.label) + '</div>' +
+      '<p class="desc">' + esc(t.description) + '</p>' +
+      '<div class="tags">' +
+        (t.mutants ? '<span class="tag on">mutant rails</span>' : '') +
+        (t.crt ? '<span class="tag on">' + (t.crt === 'soft' ? 'soft CRT' : 'CRT lines') + '</span>' : '') +
+        (!t.mutants && !t.crt ? '<span class="tag">plain</span>' : '') +
+      '</div></div>';
+  }).join('');
+  const t = THEMES.find(x => x.id === TRY);
+  renderLab(t);
+  $('use').disabled = !TRY || TRY === ACTIVE;
+  $('use').textContent = !TRY || TRY === ACTIVE ? 'in use' : 'use this theme';
+}
+
+function choose(id) {
+  TRY = id;
+  applyPreview(id);
+  render();
+  $('note').className = 'note';
+  $('note').textContent = id === ACTIVE ? 'This is the theme in use.' : 'Previewing \u2014 not saved yet.';
+}
+
+$('cards').addEventListener('click', ev => {
+  const c = ev.target.closest('.card');
+  if (c) choose(c.dataset.id);
+});
+$('cards').addEventListener('keydown', ev => {
+  if (ev.key !== 'Enter' && ev.key !== ' ') return;
+  const c = ev.target.closest('.card');
+  if (c) { ev.preventDefault(); choose(c.dataset.id); }
+});
+
+$('use').addEventListener('click', async () => {
+  if (!TRY || TRY === ACTIVE) return;
+  $('use').disabled = true;
+  $('note').className = 'note';
+  $('note').textContent = 'saving\u2026';
+  try {
+    const r = await fetch('/api/modules/theme/set', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: TRY })
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) throw new Error(j.error || ('HTTP ' + r.status));
+    ACTIVE = j.active && j.active.id ? j.active.id : TRY;
+    $('note').className = 'note ok';
+    $('note').textContent = 'saved \u2014 reloading so the whole dashboard repaints\u2026';
+    // The whole dashboard is themed by a stylesheet in its own head, so a reload
+    // of the parent is the honest way to apply it. If this page is opened on its
+    // own there is no parent to reload, and the preview is already correct.
+    setTimeout(() => {
+      try { if (window.parent && window.parent !== window) { window.parent.location.reload(); return; } } catch (e) {}
+      location.reload();
+    }, 450);
+  } catch (e) {
+    $('note').className = 'note err';
+    $('note').textContent = 'could not save: ' + e.message;
+    $('use').disabled = false;
+  }
+});
+
+(async () => {
+  try {
+    const r = await fetch('/api/modules/theme/state', { cache: 'no-store' });
+    const j = await r.json();
+    if (!j.ok) throw new Error(j.error || 'no answer');
+    THEMES = j.themes || [];
+    ACTIVE = (j.active && j.active.id) || '';
+    TRY = ACTIVE;
+    render();
+    $('note').className = 'note';
+    $('note').textContent = THEMES.length + ' theme' + (THEMES.length === 1 ? '' : 's') + ' available.';
+  } catch (e) {
+    $('note').className = 'note err';
+    $('note').textContent = 'could not read the theme list: ' + e.message;
+  }
+})();
+</script>
+</body>
+</html>
