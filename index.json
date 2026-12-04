@@ -97,6 +97,22 @@
       ]
     },
     {
+      "name": "avatars-silhouettes",
+      "label": "Silhouette Avatars",
+      "description": "Forty black silhouettes drawn as vector art: knight, archer, elf, wizard, sorceress, cleric, warrior, rogue, fairy, phoenix, dragon, demon, angel, golem, mermaid, unicorn, undead, and a run of ships and rockets. Installing copies the set into assets\\avatars\\ so they appear in the avatar picker beside the other packs.",
+      "category": "Avatars",
+      "version": "1.0",
+      "author": "magicalmutation-coder",
+      "certified": false,
+      "sha256": "2e1704518bbcb65ca39fa2474b7d868dfe69dd00e44441286ece0ac3ea151ff9",
+      "hashAlgo": "content-lf-sha256/1",
+      "permissions": [],
+      "capabilities": [
+        "assets.write",
+        "page.sameorigin"
+      ]
+    },
+    {
       "name": "avatars-soldiers",
       "label": "Soldier Avatars",
       "description": "Soldiers and tactical: soldier, officer, medic, sniper, commander, pilot, astronaut, marine, scout, paratrooper, tanker, grenadier, guard, ninja.",

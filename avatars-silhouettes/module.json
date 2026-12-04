@@ -1,0 +1,15 @@
+{
+  "name": "avatars-silhouettes",
+  "label": "Silhouette Avatars",
+  "description": "Forty black silhouettes drawn as vector art: knight, archer, elf, wizard, sorceress, cleric, warrior, rogue, fairy, phoenix, dragon, demon, angel, golem, mermaid, unicorn, undead, and a run of ships and rockets. Installing copies the set into assets\\avatars\\ so they appear in the avatar picker beside the other packs.",
+  "version": "1.0",
+  "author": "magicalmutation-coder",
+  "category": "Avatars",
+  "enabledByDefault": true,
+  "pane": true,
+  "routes": false,
+  "tabGroup": "apps",
+  "icon": "",
+  "symbol": "camera",
+  "avatars": true
+}
