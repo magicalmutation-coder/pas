@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tap-Tap Adventure</title>
+<link rel="stylesheet" href="/assets/theme.css">
+<script src="/assets/embed.js"></script>
+<style>
+  :root{--ok:#4dffb4;--bad:#ff6b6b;--wait:#fbbf24}
+  body{padding:16px 18px 24px;display:flex;flex-direction:column;min-height:100vh}
+  h1{font:600 12px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--dim);margin:0 0 2px}
+  .sub{color:var(--dim2);font-size:12px;margin:0 0 14px;line-height:1.55;max-width:80ch}
+  .bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--wait);box-shadow:0 0 8px currentColor}
+  .dot.up{background:var(--ok)} .dot.down{background:var(--bad)}
+  .state{font:600 12px var(--mono);letter-spacing:.06em;text-transform:uppercase}
+  .state.up{color:var(--ok)} .state.down{color:var(--bad)} .state.wait{color:var(--wait)}
+  a.go{font:600 12px var(--sans);padding:7px 14px;border-radius:9px;text-decoration:none;
+    border:1px solid var(--cyan);color:var(--cyan)}
+  a.go:hover{background:var(--cyan);color:#04121a}
+  .addr{color:var(--dim2);font:11.5px var(--mono)}
+  .frame{flex:1 1 auto;min-height:420px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:rgba(0,0,0,.25)}
+  .frame iframe{width:100%;height:100%;min-height:420px;border:0;display:block}
+  .hint{color:var(--dim2);font-size:11.5px;margin-top:10px;line-height:1.55}
+</style>
+</head>
+<body>
+  <h1>Tap-Tap Adventure</h1>
+  <p class="sub">The game runs inside this container: its own database, its own game server, its own UI.
+    It is started only while this app is installed, and removing the app stops it without deleting the save.</p>
+
+  <div class="bar">
+    <span class="dot" id="dot"></span>
+    <span class="state wait" id="state">checking&hellip;</span>
+    <a class="go" id="open" href="#" target="_blank" rel="noopener" hidden>open the game</a>
+    <span class="addr" id="addr"></span>
+  </div>
+
+  <div class="frame"><iframe id="frame" title="Tap-Tap Adventure"></iframe></div>
+  <p class="hint">If the frame stays blank, the game is still starting - it loads its world before it
+    answers. The logs are in /data/logs/taptap*.log.</p>
+
+<script>
+const $ = id => document.getElementById(id);
+function paint(s) {
+  const up = s && s.running;
+  $("dot").className = "dot " + (up ? "up" : "down");
+  $("state").className = "state " + (up ? "up" : "down");
+  $("state").textContent = up ? "running" : "not responding";
+  if (s && s.open) {
+    $("open").href = s.open;
+    $("open").hidden = false;
+    $("addr").textContent = s.open;
+    // The game is on its own name, so the frame is cross-origin: it still renders,
+    // it just cannot be scripted from here - which is fine, nothing here reaches in.
+    if (!$("frame").src) { $("frame").src = s.open; }
+  }
+}
+async function poll() {
+  try {
+    const r = await fetch("/api/modules/taptap/status", { cache: "no-store" });
+    const j = await r.json();
+    if (j && j.ok && j.status) { paint(j.status); return; }
+    throw new Error("no status");
+  } catch (e) {
+    $("dot").className = "dot down";
+    $("state").className = "state down";
+    $("state").textContent = "status unavailable";
+  }
+}
+poll();
+setInterval(poll, 10000);
+</script>
+</body>
+</html>

@@ -1,0 +1,35 @@
+{
+  "name": "taptap",
+  "label": "Tap-Tap Adventure",
+  "description": "The tapping adventure: a Next.js UI, a socket.io game server and its own database, all bundled inside this container. Installing the app is what starts it - the container runs the game only while this folder exists, and stops it again if you remove the app. The database and the game's editable assets live in /data/taptap, so they survive a rebuild.",
+  "version": "1.0",
+  "enabledByDefault": true,
+  "category": "Games",
+  "symbol": "game",
+  "routes": true,
+  "settings": false,
+  "help": {
+    "steps": [
+      [
+        "Open it",
+        "The game is served at the ttg.<games domain> name, or at this page's own link. It keeps its own login: players register inside the game, not with the dashboard account. The game was written against MySQL, so MariaDB runs inside this container rather than as a second one - one image, one volume, one thing to move."
+      ],
+      [
+        "Where its state lives",
+        "/data/taptap holds everything: mysql/ for the database, server/ for the game's code and its editable item, quest and monster data, public/ for the sprites and map, and config.json. A rebuild replaces the code and leaves all of that alone. Removing the app stops the game within a few seconds because the entrypoint only runs it while modules/taptap exists; it does not delete /data/taptap, because the database is a save and deleting a save on uninstall is the wrong default."
+      ]
+    ],
+    "fixes": [
+      [
+        "The page says the game is down",
+        "Check /data/logs/taptap.log - it has one line per start and per restart - then taptap-server.log, taptap-ui.log and taptap-mysql.log beside it. The three start together and stop together: if one dies the whole set restarts, because a half-running game over a live database is worse than a clean restart."
+      ],
+      [
+        "The database will not start",
+        "MariaDB left a lock from a previous run. The start script stops any stale instance first, but if the datadir is genuinely damaged the log says so by name. /data/taptap/mysql is the database; moving it aside gives you a fresh one and leaves the old one to inspect."
+      ]
+    ],
+    "shortcuts": [],
+    "slash": []
+  }
+}

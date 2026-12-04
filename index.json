@@ -285,6 +285,23 @@
       ]
     },
     {
+      "name": "taptap",
+      "label": "Tap-Tap Adventure",
+      "description": "The tapping adventure: a Next.js UI, a socket.io game server and its own database, all bundled inside this container. Installing the app is what starts it - the container runs the game only while this folder exists, and stops it again if you remove the app. The database and the game's editable assets live in /data/taptap, so they survive a rebuild.",
+      "category": "Games",
+      "version": "1.0",
+      "author": "magicalmutation-coder",
+      "certified": false,
+      "sha256": "03f8f3bfe16a95b84c43ab1e9bad9e968ef678393b047635d0b2a69df4ed3966",
+      "hashAlgo": "content-lf-sha256/1",
+      "permissions": [],
+      "capabilities": [
+        "http.routes",
+        "page.sameorigin",
+        "server.code"
+      ]
+    },
+    {
       "name": "theme",
       "label": "Theme",
       "description": "The dashboard's look as data: Midnight, Mutant Lab, Brass Tome and Amber Terminal, each one entry in themes.json. Choosing a theme sets the colour tokens and can add the CRT lines and the test-tube mutants down the edges - the same mutants as glyndavies.co.uk, drawn as inline SVG so there is no image to keep in step. Everything it needs is served from its own folder, so uninstalling it leaves nothing behind and the dashboard falls back to its built-in look.",
