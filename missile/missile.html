@@ -1,0 +1,1368 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mutant Missile Command</title>
+<link rel="stylesheet" href="/assets/theme.css">
+<style>
+/* ===== css/v24.css (V31 consolidated) ===== */
+/* ============================================================
+   V24 — DEFENDER + DELUXE GALAGA + MEMORY-MATCH + MUTANT LAB
+   + arcade sound. Three new arcade games, one invention
+   machine, and the speaker toggle. Green-on-black, same as
+   the rest of the site.
+   ============================================================ */
+
+/* --- Memory-match grid: 4x4 face-down tubes --- */
+.mm-memory-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+    max-width: 460px;
+    margin: 14px auto 0;
+}
+.mm-memory-card {
+    position: relative;
+    height: 120px;
+    padding: 0;
+    border: 2px solid var(--accent, #00FF66);
+    border-radius: 0 0 22px 22px;
+    background: linear-gradient(#001a08, #000);
+    overflow: hidden;
+    cursor: pointer;
+    box-shadow: inset 0 0 12px rgba(0, 255, 102, 0.2);
+    font-family: monospace;
+}
+.mm-memory-card::after {
+    /* The potion at the bottom of the tube */
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 26px;
+    background: rgba(0, 255, 102, 0.18);
+    border-top: 1px solid rgba(0, 255, 102, 0.5);
+    z-index: 1;
+}
+.mm-memory-mutant {
+    position: absolute;
+    left: 50%;
+    bottom: 6px;
+    width: 76px;
+    height: 76px;
+    margin-left: -38px;
+    transform: translateY(105px);
+    transition: transform 0.28s cubic-bezier(0.2, 1.3, 0.4, 1);
+    z-index: 2;
+    filter: drop-shadow(0 0 8px rgba(0, 255, 102, 0.45));
+}
+.mm-memory-mutant svg {
+    width: 76px;
+    height: 76px;
+}
+.mm-memory-card.flipped .mm-memory-mutant,
+.mm-memory-card.matched .mm-memory-mutant {
+    transform: translateY(0);
+}
+.mm-memory-cover {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 2.2em;
+    font-weight: bold;
+    color: var(--text, #00FF66);
+    text-shadow: 0 0 10px rgba(0, 255, 102, 0.6);
+    z-index: 3;
+    transition: opacity 0.2s ease;
+}
+.mm-memory-card.flipped .mm-memory-cover,
+.mm-memory-card.matched .mm-memory-cover {
+    opacity: 0;
+}
+.mm-memory-card.matched {
+    border-color: #FFD23F;
+    box-shadow: inset 0 0 12px rgba(255, 210, 63, 0.35), 0 0 10px rgba(255, 210, 63, 0.35);
+}
+.mm-memory-card:focus-visible {
+    outline: 3px solid #FFD23F;
+    outline-offset: 2px;
+}
+
+/* --- Defender touch pad: four directions + fire --- */
+.mm-touch-defender {
+    flex-wrap: wrap;
+    max-width: 340px;
+    margin-left: auto;
+    margin-right: auto;
+}
+.mm-touch-defender .term-btn {
+    flex: 1 1 28%;
+}
+
+/* --- Mutant Lab generator --- */
+.mm-lab-machine {
+    max-width: 460px;
+    margin: 16px auto 0;
+    padding: 18px 14px;
+    border: 2px solid var(--accent, #00FF66);
+    background: #001a08;
+    box-shadow: 0 0 14px rgba(0, 255, 102, 0.3);
+    text-align: center;
+}
+.mm-lab-machine canvas {
+    display: block;
+    margin: 0 auto;
+    background: #000;
+    border: 2px solid var(--accent, #00FF66);
+    box-shadow: 0 0 14px rgba(0, 255, 102, 0.3);
+}
+.mm-lab-machine h2 {
+    margin: 14px 0 4px;
+    color: var(--text, #00FF66);
+    font-family: monospace;
+    letter-spacing: 1px;
+}
+.mm-lab-machine p {
+    line-height: 1.6;
+}
+.mm-lab-stats {
+    font-size: 0.85em;
+    opacity: 0.85;
+}
+
+/* --- Sound toggle: muted state reads clearly --- */
+#gameSound {
+    min-width: 132px;
+}
+
+@media (max-width: 600px) {
+    .mm-memory-card { height: 96px; }
+    .mm-memory-mutant, .mm-memory-mutant svg { width: 60px; height: 60px; }
+    .mm-memory-mutant { margin-left: -30px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mm-memory-mutant, .mm-memory-cover { transition: none; }
+}
+
+/* ===== css/v26.css (V31 consolidated) ===== */
+/* ============================================================
+   V26 — LAB LEADERBOARD (high scores for the whole arcade).
+   Test-tube charts: each score is a tube filling up with
+   green liquid, the champion's tube gets a mutant face on
+   top, and the average is a gold tube at the end of the row.
+   Green-on-black, same as the rest of the site. The fills
+   sit at their final height from the server; js/highscores.js
+   only animates them rising on load.
+   ============================================================ */
+
+/* --- The save box on a game-over screen --- */
+.mm-hs-save {
+    max-width: 560px;
+    margin: 14px auto 0;
+    padding: 14px 16px;
+    border: 2px solid var(--accent, #00FF66);
+    border-radius: 10px;
+    background: #001a08;
+    box-shadow: 0 0 14px rgba(0, 255, 102, 0.3);
+    text-align: center;
+}
+.mm-hs-save-title {
+    font-size: 1.1em;
+    font-weight: bold;
+    margin: 0 0 6px;
+}
+.mm-hs-save form {
+    margin: 10px 0 4px;
+}
+.mm-hs-save label {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 0.95em;
+}
+.mm-hs-save input[type="text"] {
+    display: block;
+    width: 120px;
+    margin: 0 auto 10px;
+    padding: 8px 10px;
+    text-align: center;
+    font-family: monospace;
+    font-size: 1.3em;
+    letter-spacing: 6px;
+    text-transform: uppercase;
+    color: var(--text, #00FF66);
+    background: #000;
+    border: 2px solid var(--accent, #00FF66);
+    border-radius: 6px;
+}
+.mm-hs-save input[type="text"]:focus {
+    outline: 3px solid #FFD23F;
+    outline-offset: 2px;
+}
+.mm-hs-save .term-btn {
+    font-size: 1.05em;
+    padding: 10px 20px;
+}
+
+/* --- Notices and empty states --- */
+.mm-hs-notice {
+    max-width: 760px;
+    margin: 14px auto;
+    padding: 12px 16px;
+    border: 2px solid #00FF66;
+    border-radius: 10px;
+    background: #001a08;
+    box-shadow: 0 0 14px rgba(0, 255, 102, 0.3);
+    text-align: center;
+    font-weight: bold;
+}
+.mm-hs-empty {
+    text-align: center;
+    font-size: 1.05em;
+    padding: 10px 0;
+}
+.mm-hs-stats {
+    text-align: center;
+    line-height: 1.9;
+}
+
+/* --- The tube charts --- */
+.mm-hs-chart {
+    max-width: 860px;
+    margin: 18px auto 6px;
+}
+.mm-hs-chart {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 8px;
+}
+.mm-hs-col {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+}
+.mm-hs-champ {
+    width: 44px;
+    height: 44px;
+    margin-bottom: 2px;
+    filter: drop-shadow(0 0 8px rgba(0, 255, 102, 0.5));
+}
+.mm-hs-avg-star {
+    height: 44px;
+    line-height: 44px;
+    font-size: 1.8em;
+    color: #FFD23F;
+    text-shadow: 0 0 10px rgba(255, 210, 63, 0.6);
+}
+.mm-hs-tube {
+    position: relative;
+    width: 100%;
+    max-width: 64px;
+    height: 150px;
+    border: 2px solid var(--accent, #00FF66);
+    border-bottom-width: 3px;
+    border-radius: 0 0 22px 22px;
+    background: linear-gradient(#001a08, #000);
+    box-shadow: inset 0 0 12px rgba(0, 255, 102, 0.2);
+    overflow: hidden;
+}
+.mm-hs-fill {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: var(--h, 4%);
+    background: linear-gradient(rgba(0, 255, 102, 0.85), rgba(0, 255, 102, 0.45));
+    border-top: 1px solid rgba(0, 255, 102, 0.9);
+    transition: height 0.9s ease;
+}
+.mm-hs-avg-tube {
+    border-color: #FFD23F;
+    box-shadow: inset 0 0 12px rgba(255, 210, 63, 0.25);
+}
+.mm-hs-avg-tube .mm-hs-fill {
+    background: linear-gradient(rgba(255, 210, 63, 0.9), rgba(255, 210, 63, 0.5));
+    border-top-color: rgba(255, 210, 63, 0.95);
+}
+.mm-hs-champ-col .mm-hs-tube {
+    border-color: #FFD23F;
+    box-shadow: inset 0 0 12px rgba(255, 210, 63, 0.25), 0 0 10px rgba(255, 210, 63, 0.35);
+}
+.mm-hs-lab {
+    margin-top: 6px;
+    font-size: 0.8em;
+    line-height: 1.4;
+    text-align: center;
+    word-break: break-word;
+}
+.mm-hs-overview .mm-hs-tube {
+    height: 120px;
+}
+
+/* --- The top-10 table --- */
+.mm-hs-table {
+    width: 100%;
+    max-width: 640px;
+    margin: 16px auto 4px;
+    border-collapse: collapse;
+    font-family: monospace;
+}
+.mm-hs-table th,
+.mm-hs-table td {
+    padding: 6px 10px;
+    border-bottom: 1px solid rgba(0, 255, 102, 0.3);
+    text-align: left;
+}
+.mm-hs-table th {
+    color: var(--text, #00FF66);
+    letter-spacing: 1px;
+    border-bottom-width: 2px;
+}
+.mm-hs-table tr.mm-hs-first td {
+    color: #FFD23F;
+    font-weight: bold;
+}
+
+/* --- Lobby: the lab best under each game's own best --- */
+.mm-lab-best {
+    display: block;
+    margin-top: 6px;
+    font-size: 0.85em;
+    opacity: 0.9;
+}
+
+@media (max-width: 600px) {
+    .mm-hs-tube { height: 110px; }
+    .mm-hs-overview .mm-hs-tube { height: 90px; }
+    .mm-hs-champ { width: 34px; height: 34px; }
+    .mm-hs-avg-star { height: 34px; line-height: 34px; font-size: 1.4em; }
+    .mm-hs-lab { font-size: 0.7em; }
+    .mm-hs-chart { gap: 4px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mm-hs-fill { transition: none; }
+}
+
+/* ============================================================
+   V19 — SCALABLE ARCADE.
+   The game windows grow with the screen instead of stopping
+   at their fixed size. The page column on game pages widens
+   (but stays clear of the fixed side rails), the stage grows
+   with it, and the canvas is backed at display size x DPR
+   (js/mm-scale.js) so it stays crisp instead of going soft.
+   Game logic still plays in its fixed virtual resolution —
+   only the rendering scales, so speeds, sizes, scoring and
+   difficulty are exactly as before. Below 1280px nothing
+   changes: phones and small laptops play exactly as before.
+   ============================================================ */
+
+/* --- Wider page + stage on big screens only --- */
+@media (min-width: 1280px) {
+    /* Page: up to 1240px, but always 220px narrower than the
+       viewport so the fixed side rails (92px a side, 6px in)
+       never sit on top of the game. At a 1280px viewport that
+       is a 1060px page; at 1600px and up it is the full 1240px. */
+    .mm-page.mm-page-wide {
+        max-width: min(1240px, calc(100vw - 220px));
+    }
+
+    /* Stage + canvas: fill the widened page, up to 1160px of
+       game. The old 480/720px caps in v16/v18 are overridden
+       here; aspect ratio is kept by height:auto on the canvas. */
+    .mm-page-wide .mm-game-stage {
+        max-width: 1160px;
+    }
+    .mm-page-wide .mm-game-stage canvas {
+        max-width: none;
+    }
+
+    /* Snake is square: cap it lower so it doesn't grow into a
+       1160px-tall tower — 780px is still over twice its old size. */
+    .mm-page-wide .mm-game-stage-square {
+        max-width: 780px;
+    }
+
+    /* Whack-a-Mutant: bigger tubes, bigger mutants, same 3x3
+       grid, same pop timing and scoring. */
+    .mm-page-wide .mm-whack-grid {
+        max-width: 900px;
+        gap: 16px;
+    }
+    .mm-page-wide .mm-whack-tube {
+        height: 250px;
+    }
+    .mm-page-wide .mm-whack-tube::after {
+        /* The potion at the bottom of the tube */
+        height: 48px;
+    }
+    .mm-page-wide .mm-whack-mutant,
+    .mm-page-wide .mm-whack-mutant svg {
+        width: 168px;
+        height: 168px;
+    }
+    .mm-page-wide .mm-whack-mutant {
+        margin-left: -84px;
+        /* Hidden: 168px mutant + 8px from the bottom of a
+           250px tube needs 200px down to clear the rim. */
+        transform: translateY(200px);
+    }
+    .mm-page-wide .mm-whack-points {
+        font-size: 1.5em;
+    }
+    .mm-page-wide .mm-whack-tube.whacked .mm-whack-mutant {
+        animation: mm-whack-squash-big 0.25s ease-in;
+    }
+}
+
+@keyframes mm-whack-squash-big {
+    0%   { transform: translateY(0) scale(1); }
+    50%  { transform: translateY(0) scale(1.25, 0.7); }
+    100% { transform: translateY(200px) scale(1); }
+}
+
+/* --- Full screen (any viewport) ---
+   The whole game page goes full screen, so the score bar stays
+   visible; the title and mutant row hide to give the game room.
+   The canvas is capped by height too, so a wide-but-short
+   screen gets a game that fits instead of one that scrolls. */
+.mm-page-wide:fullscreen {
+    max-width: none;
+    width: 100%;
+    height: 100%;
+    overflow-y: auto;
+    background: #000;
+    padding: 16px;
+}
+.mm-page-wide:fullscreen h1,
+.mm-page-wide:fullscreen .mm-tube-row {
+    display: none;
+}
+.mm-page-wide:fullscreen .mm-game-stage {
+    max-width: none;
+}
+.mm-page-wide:fullscreen .mm-game-stage canvas {
+    max-width: 100%;
+    max-height: calc(100vh - 170px);
+}
+.mm-page-wide:fullscreen .mm-whack-grid {
+    max-width: 1100px;
+}
+
+/* The dashboard pane is its own viewport; give the stage room without
+   letting a fullscreen game push the layout. */
+body{margin:0;overflow:hidden}
+.mm-page{max-width:none;margin:0;padding:8px}
+canvas{max-width:100%}
+</style>
+</head>
+<body>
+<div class="mm-page mm-page-wide" id="gamePage">
+    <h1>&#128640; MUTANT MISSILE COMMAND &#128640;</h1>
+
+    
+
+    <div class="mm-game-bar">
+        <span id="gameScore">SCORE: 0</span>
+        <span id="gameWave">WAVE: 1</span>
+        <span id="gameBases">BASES: 6</span>
+        <span id="gameAmmo">AMMO: 12</span>
+        <span id="gameBest">BEST: 0</span>
+    </div>
+
+    <div class="mm-game-stage">
+        <canvas id="gameCanvas" class="mm-crosshair" width="480" height="360"></canvas>
+        <div class="mm-game-buttons">
+            <button type="button" id="gameStart" class="term-btn">START</button>
+            <button type="button" id="gamePause" class="term-btn" disabled>PAUSE</button>
+            <button type="button" id="gameRestart" class="term-btn">PLAY AGAIN</button>
+            <button type="button" id="gameFullscreen" class="term-btn">FULL SCREEN</button>
+            <button type="button" id="gameSound" class="term-btn">&#128266; SOUND ON</button>
+        </div>
+        <div class="mm-game-over" id="gameOver" role="status" aria-live="polite"></div>
+        <div id="mmScoreSave" data-hs-csrf="" data-hs-game="missile" data-hs-top="" data-hs-initials=""></div>
+    </div>
+
+    <p class="mm-controls">Move the mouse to aim the crosshair, then <strong>click</strong> (or <strong>tap</strong>) where you want the blast — it expands and destroys any mutant missiles caught inside it. Each wave gives you 12 blasts, fired from the nearest surviving lab. A mutant that lands on a lab smashes it. Lose all six labs and it's over. Surviving labs and leftover ammo earn a bonus at the end of each wave.</p>
+
+    <p style="text-align:center;"><a class="term-btn" href="/pages/games.php">&#8592; BACK TO THE ARCADE</a></p>
+</div>
+<script>
+/* The site posted scores to /pages/highscores.php, which does not exist here and
+   would navigate the pane away. Keep the API the games call, store the best score
+   locally, and never leave the page. */
+window.mmScores = {
+  offer: function (game, result, isNewBest) {
+    try {
+      var key = 'mm-best-' + game, best = Number(localStorage.getItem(key) || 0);
+      var score = result && (result.score != null ? result.score : result.points);
+      if (score != null && Number(score) > best) localStorage.setItem(key, String(score));
+    } catch (e) {}
+  }
+};
+</script>
+<script>
+/* mm-scale.js */
+/* ============================================================
+   MM-SCALE (V19) — shared scaling helper for the Mutant Arcade.
+   The games still play in their fixed virtual resolution
+   (Invaders 720x480, Pong 480x320, Snake 360x360, Breakout /
+   Asteroids / Missile Command 480x360) — only the rendering
+   scales. Each game calls window.mmFitCanvas(canvas, ctx, W, H)
+   once after getting its context; the helper backs the canvas
+   at display size x devicePixelRatio (capped at 2x, so a retina
+   phone doesn't allocate a silly buffer) and sets the context
+   transform so all existing drawing code keeps working in game
+   units, crisp at any size. It re-fits whenever the canvas is
+   resized, so dragging the browser window wider grows the game
+   live. Pointer positions are mapped with getBoundingClientRect
+   (mmToGame), which is exact at any display size — the games'
+   paddle/crosshair/blast code already did this, and it is the
+   same formula tested here.
+
+   This file also wires the FULL SCREEN button on game pages
+   (button #gameFullscreen, page #gamePage).
+
+   SECURITY: no user text input, no innerHTML, no eval — this
+   file only sizes a canvas and toggles full screen.
+   ============================================================ */
+(function () {
+    'use strict';
+
+    var MAX_DPR = 2;
+
+    /* Pure: backing-store size + render scale for a canvas shown
+     * at cssW CSS px, playing in W x H game units, on a screen
+     * with devicePixelRatio dpr. The scale is uniform (the
+     * backing height is derived from the backing width) so
+     * nothing stretches; a zero/unknown display width falls
+     * back to the virtual size. */
+    function scaleFor(cssW, W, H, dpr) {
+        var d = dpr || 1;
+        if (d < 1) d = 1;
+        if (d > MAX_DPR) d = MAX_DPR;
+        var cw = cssW > 0 ? cssW : W;
+        var bw = Math.max(1, Math.round(cw * d));
+        var bh = Math.max(1, Math.round(bw * H / W));
+        return { backingW: bw, backingH: bh, scale: bw / W, dpr: d };
+    }
+
+    /* Pure: map a pointer position (client coords) to game units
+     * using the canvas's on-screen box. A click at the centre of
+     * a canvas displayed twice as wide still lands dead centre
+     * in game units. */
+    function toGame(clientX, clientY, rect, W, H) {
+        return {
+            x: (clientX - rect.left) * (W / rect.width),
+            y: (clientY - rect.top) * (H / rect.height)
+        };
+    }
+
+    /* Back the canvas at (display size x DPR) and set the context
+     * transform so drawing code keeps working in game units.
+     * Only touches the canvas when something changed — assigning
+     * canvas.width clears the drawing, so we never do it twice
+     * for the same size. */
+    function fitCanvas(cv, ctx, W, H) {
+        if (!cv || !ctx) return null;
+        var cssW = cv.clientWidth || W;
+        var dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
+        var s = scaleFor(cssW, W, H, dpr);
+        if (cv.width !== s.backingW || cv.height !== s.backingH) {
+            cv.width = s.backingW;
+            cv.height = s.backingH;
+        }
+        ctx.setTransform(s.scale, 0, 0, s.scale, 0, 0);
+        return s;
+    }
+
+    /* Fit once, then keep fitting on resize. Wired once per
+     * canvas; ResizeObserver catches layout changes too, and
+     * the window resize listener covers browsers without it. */
+    function wireCanvas(cv, ctx, W, H) {
+        if (!cv || !ctx) return;
+        if (cv._mmScaled) return;
+        cv._mmScaled = true;
+        var refit = function () { fitCanvas(cv, ctx, W, H); };
+        fitCanvas(cv, ctx, W, H);
+        if (typeof window !== 'undefined') {
+            window.addEventListener('resize', refit);
+            if (typeof window.ResizeObserver === 'function') {
+                try {
+                    var ro = new window.ResizeObserver(refit);
+                    ro.observe(cv);
+                } catch (e) { /* resize listener covers it */ }
+            }
+        }
+    }
+
+    /* The FULL SCREEN button on game pages. Full screen goes on
+     * the whole page (#gamePage) so the score bar stays visible;
+     * CSS in v19.css hides the title and mutant row while it
+     * lasts. If the browser has no full-screen API, the button
+     * simply does nothing and the game still plays windowed. */
+    function wireFullscreen() {
+        if (typeof document === 'undefined') return;
+        var btn = document.getElementById('gameFullscreen');
+        var page = document.getElementById('gamePage');
+        if (!btn || !page) return;
+        btn.addEventListener('click', function () {
+            try {
+                if (document.fullscreenElement) {
+                    if (document.exitFullscreen) document.exitFullscreen();
+                } else if (page.requestFullscreen) {
+                    var p = page.requestFullscreen();
+                    if (p && typeof p.catch === 'function') p.catch(function () {});
+                }
+            } catch (e) { /* no full screen here — play windowed */ }
+        });
+        document.addEventListener('fullscreenchange', function () {
+            btn.textContent = document.fullscreenElement ? 'EXIT FULL SCREEN' : 'FULL SCREEN';
+        });
+    }
+
+    var api = {
+        scaleFor: scaleFor, toGame: toGame,
+        fitCanvas: fitCanvas, wireCanvas: wireCanvas, MAX_DPR: MAX_DPR
+    };
+    if (typeof module !== 'undefined' && module.exports) { module.exports = api; }
+    if (typeof window !== 'undefined') {
+        window.mmScaleFor = scaleFor;
+        window.mmToGame = toGame;
+        window.mmFitCanvas = function (cv, ctx, W, H) { wireCanvas(cv, ctx, W, H); };
+        if (typeof document !== 'undefined') {
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', wireFullscreen);
+            } else {
+                wireFullscreen();
+            }
+        }
+    }
+})();
+
+/* mm-sound.js */
+/* ============================================================
+   MM-SOUND (V24) — shared sound helper for the Mutant Arcade.
+   WebAudio tones generated in code: no audio files, no CDN,
+   no downloads. One small helper every game calls with a
+   one-liner (window.mmSound && window.mmSound.shoot();), so
+   if this file ever fails to load the games still play —
+   silently. Sound never starts before the player interacts:
+   the AudioContext is created lazily on the first START click
+   or toggle press. A speaker toggle button (#gameSound) on
+   every game page turns it off and on; the choice is saved in
+   localStorage (mm_sound, default ON, quiet volume).
+
+   SECURITY: no user text input, no innerHTML, no eval — this
+   file only plays tones and flips a button label.
+   ============================================================ */
+(function () {
+    'use strict';
+
+    var KEY = 'mm_sound';
+    var VOLUME = 0.07;
+
+    /* Each sound is a little list of tones: [freq, seconds, wave,
+     * slide-to freq (0 = none), start delay]. All frequencies are
+     * plain numbers — nothing here comes from user input. */
+    var SOUNDS = {
+        shoot:  [[880, 0.09, 'square', 440, 0]],
+        hit:    [[220, 0.14, 'triangle', 90, 0]],
+        hurt:   [[160, 0.25, 'sawtooth', 60, 0]],
+        eat:    [[520, 0.07, 'sine', 0, 0], [780, 0.09, 'sine', 0, 0.07]],
+        pop:    [[600, 0.06, 'sine', 950, 0]],
+        blast:  [[130, 0.35, 'sine', 38, 0], [90, 0.2, 'triangle', 50, 0]],
+        flip:   [[440, 0.05, 'sine', 0, 0]],
+        match:  [[660, 0.09, 'sine', 0, 0], [990, 0.14, 'sine', 0, 0.09]],
+        win:    [[523, 0.12, 'sine', 0, 0], [659, 0.12, 'sine', 0, 0.12], [784, 0.12, 'sine', 0, 0.24], [1047, 0.22, 'sine', 0, 0.36]],
+        lose:   [[300, 0.5, 'sawtooth', 70, 0]],
+        wave:   [[392, 0.1, 'sine', 0, 0], [523, 0.1, 'sine', 0, 0.1], [659, 0.16, 'sine', 0, 0.2]],
+        rescue: [[700, 0.08, 'sine', 0, 0], [900, 0.08, 'sine', 0, 0.08], [1100, 0.14, 'sine', 0, 0.16]]
+    };
+
+    /* Pure: is sound on for a stored value? Anything but the
+     * string '0' counts as on, so a fresh browser defaults on. */
+    function resolveEnabled(stored) {
+        return stored !== '0';
+    }
+
+    function loadEnabled() {
+        try { return resolveEnabled(window.localStorage.getItem(KEY)); } catch (e) { return true; }
+    }
+    function saveEnabled(v) {
+        try { window.localStorage.setItem(KEY, v ? '1' : '0'); } catch (e) {}
+    }
+
+    var ctx = null;
+    var enabled = true;
+    var unlocked = false;
+
+    /* Create (or resume) the AudioContext. Called only from a
+     * user gesture — browsers refuse sound before one. */
+    function ensure() {
+        if (typeof window === 'undefined') return null;
+        if (!window.AudioContext && !window.webkitAudioContext) return null;
+        try {
+            if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+            if (ctx.state === 'suspended') ctx.resume();
+            unlocked = true;
+            return ctx;
+        } catch (e) { return null; }
+    }
+
+    function tone(freq, dur, type, slideTo, delay) {
+        if (!ctx) return;
+        try {
+            var t0 = ctx.currentTime + (delay || 0);
+            var o = ctx.createOscillator();
+            var g = ctx.createGain();
+            o.type = type || 'sine';
+            o.frequency.setValueAtTime(freq, t0);
+            if (slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(1, slideTo), t0 + dur);
+            g.gain.setValueAtTime(VOLUME, t0);
+            g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+            o.connect(g);
+            g.connect(ctx.destination);
+            o.start(t0);
+            o.stop(t0 + dur + 0.02);
+        } catch (e) { /* a tone failing must never break the game */ }
+    }
+
+    function play(name) {
+        if (!enabled) return;
+        /* ensure() creates/resumes the context. It is only ever
+         * reached from game events, which only happen after the
+         * player has pressed START — a user gesture — so the
+         * browser lets the context run. Before any gesture the
+         * context stays suspended and tones simply stay silent. */
+        if (!ensure()) return;
+        var spec = SOUNDS[name];
+        if (!spec) return;
+        for (var i = 0; i < spec.length; i++) {
+            tone(spec[i][0], spec[i][1], spec[i][2], spec[i][3], spec[i][4]);
+        }
+    }
+
+    /* The speaker toggle on a game page. Shows the current state
+     * in its label; clicking flips it, saves it, and plays a
+     * little blip so you can hear that it is back on. */
+    function wireToggle() {
+        if (typeof document === 'undefined') return;
+        var btn = document.getElementById('gameSound');
+        if (!btn) return;
+        var paint = function () {
+            btn.textContent = enabled ? '\uD83D\uDD0A SOUND ON' : '\uD83D\uDD07 SOUND OFF';
+        };
+        paint();
+        btn.addEventListener('click', function () {
+            enabled = !enabled;
+            saveEnabled(enabled);
+            paint();
+            if (enabled) { ensure(); play('pop'); }
+        });
+    }
+
+    var api = {
+        play: play, ensure: ensure,
+        isEnabled: function () { return enabled; },
+        setEnabled: function (v) { enabled = !!v; saveEnabled(enabled); },
+        sounds: SOUNDS, resolveEnabled: resolveEnabled
+    };
+    /* Named shortcuts, so a game just calls mmSound.shoot(). */
+    Object.keys(SOUNDS).forEach(function (name) {
+        api[name] = function () { play(name); };
+    });
+
+    if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
+    if (typeof window !== 'undefined') {
+        enabled = loadEnabled();
+        window.mmSound = api;
+        if (typeof document !== 'undefined') {
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', wireToggle);
+            } else {
+                wireToggle();
+            }
+        }
+    }
+})();
+
+/* ============================================================
+   MUTANT MISSILE COMMAND (V18) — Missile Command, mainframe
+   style. Mutant missiles rain down from the top of the screen
+   onto your six test-tube labs. Click (or tap) where you want
+   an interceptor blast: it expands and destroys any mutants
+   caught inside it. A mutant that lands on a lab smashes it.
+   Lose all six labs and it's over. Canvas game, vanilla JS,
+   no libraries.
+
+   SECURITY: all score/wave/bases/ammo text is set with
+   textContent only. There is no user text input in this game
+   at all.
+   ============================================================ */
+(function () {
+    'use strict';
+
+    var W = 480, H = 360;
+    var GROUND = H - 8;            /* the line the labs sit on */
+    var BASE_TOP = H - 52;         /* top of a test-tube lab */
+    var BEST_KEY = 'mm_high_missile';
+    var AMMO_PER_WAVE = 12;
+    var BASE_COUNT = 6;
+    var COLORS = ['#9DFF00', '#FF9F1C', '#FF5C8A', '#7CFFB2', '#5CB8FF', '#B78CFF'];
+
+    /* ---------- Pure logic (also exported for headless tests) ---------- */
+
+    function createBases() {
+        var out = [], i;
+        for (i = 0; i < BASE_COUNT; i++) {
+            out.push({ x: 48 + i * 80, alive: true });
+        }
+        return out;
+    }
+
+    /* How many mutant missiles attack in a wave. */
+    function waveRaiderCount(wave) {
+        return 8 + wave * 2;
+    }
+
+    /* End-of-wave bonus: 100 per surviving lab, 25 per unused blast. */
+    function waveBonus(basesLeft, ammoLeft) {
+        return 100 * basesLeft + 25 * ammoLeft;
+    }
+
+    /* One incoming mutant: starts just above the screen, heads
+     * for a random living lab (70% of the time) or bare ground. */
+    function createRaider(bases, rand, wave) {
+        var aliveBases = bases.filter(function (b) { return b.alive; });
+        var tx;
+        if (aliveBases.length && rand() < 0.7) {
+            tx = aliveBases[Math.floor(rand() * aliveBases.length)].x;
+        } else {
+            tx = 20 + rand() * (W - 40);
+        }
+        var x = 20 + rand() * (W - 40);
+        var y = -10;
+        var speed = 55 + wave * 8 + rand() * 25;
+        var dx = tx - x, dy = GROUND - y;
+        var dist = Math.sqrt(dx * dx + dy * dy) || 1;
+        var spikes = [], i;
+        for (i = 0; i < 5; i++) spikes.push(0.8 + rand() * 0.3);
+        return {
+            x: x, y: y, sx: x, sy: y, tx: tx, ty: GROUND,
+            vx: dx / dist * speed, vy: dy / dist * speed,
+            r: 9, rot: rand() * Math.PI * 2,
+            rotSpeed: (rand() * 2 - 1) * 1.5,
+            color: COLORS[Math.floor(rand() * COLORS.length)],
+            spikes: spikes
+        };
+    }
+
+    /* Move a raider one step. Returns true when it has landed. */
+    function updateRaider(r, dt) {
+        r.x += r.vx * dt;
+        r.y += r.vy * dt;
+        r.rot += r.rotSpeed * dt;
+        return r.y >= GROUND;
+    }
+
+    /* Which lab (if any) did this raider land on? */
+    function landOnBase(r, bases) {
+        var i;
+        for (i = 0; i < bases.length; i++) {
+            if (bases[i].alive && Math.abs(r.x - bases[i].x) <= 24) return bases[i];
+        }
+        return null;
+    }
+
+    /* Circle hit test, used for blasts vs raiders. */
+    function circleHit(ax, ay, ar, bx, by, br) {
+        var dx = ax - bx, dy = ay - by, rr = ar + br;
+        return dx * dx + dy * dy < rr * rr;
+    }
+
+    function blastHits(blast, raider) {
+        return circleHit(blast.x, blast.y, blast.r, raider.x, raider.y, raider.r);
+    }
+
+    function createBlast(x, y) {
+        return { x: x, y: y, r: 4, maxR: 46, growing: true };
+    }
+
+    /* Grow the blast to full size, then shrink it away.
+     * Returns false when the blast is spent. */
+    function updateBlast(b, dt) {
+        if (b.growing) {
+            b.r += 140 * dt;
+            if (b.r >= b.maxR) { b.r = b.maxR; b.growing = false; }
+        } else {
+            b.r -= 110 * dt;
+        }
+        return b.r > 0;
+    }
+
+    /* Nearest surviving lab to an x position, for the tracer. */
+    function nearestBase(bases, x) {
+        var best = null, bestD = Infinity, i, d;
+        for (i = 0; i < bases.length; i++) {
+            if (!bases[i].alive) continue;
+            d = Math.abs(bases[i].x - x);
+            if (d < bestD) { bestD = d; best = bases[i]; }
+        }
+        return best;
+    }
+
+    /* Fire one interceptor blast. Costs 1 ammo; returns the blast
+     * or null if it can't be fired (not playing, paused, no ammo,
+     * or between waves). */
+    function fireBlast(state, x, y) {
+        if (!state.started || state.over || state.paused) return null;
+        if (state.betweenWaves > 0) return null;
+        if (state.ammo <= 0) return null;
+        state.ammo -= 1;
+        var b = createBlast(x, y);
+        state.blasts.push(b);
+        var base = nearestBase(state.bases, x);
+        if (base) {
+            state.tracers.push({
+                x1: base.x, y1: BASE_TOP, x2: x, y2: y, life: 0.25
+            });
+        }
+        return b;
+    }
+
+    /* ---------- Drawing ---------- */
+
+    /* A test-tube lab: glass tube, green potion, a little mutant
+     * face inside. A smashed one is grey rubble. */
+    function drawBase(ctx, b) {
+        var x = b.x - 18;
+        if (!b.alive) {
+            ctx.strokeStyle = 'rgba(0,255,102,0.35)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(x, GROUND);
+            ctx.lineTo(x + 8, GROUND - 14);
+            ctx.lineTo(x + 18, GROUND - 6);
+            ctx.lineTo(x + 28, GROUND - 16);
+            ctx.lineTo(x + 36, GROUND);
+            ctx.stroke();
+            ctx.fillStyle = 'rgba(0,255,102,0.15)';
+            ctx.beginPath();
+            ctx.ellipse(b.x, GROUND - 2, 20, 4, 0, 0, Math.PI * 2);
+            ctx.fill();
+            return;
+        }
+        /* Glass tube */
+        ctx.fillStyle = 'rgba(0,255,102,0.12)';
+        ctx.fillRect(x, BASE_TOP, 36, GROUND - BASE_TOP);
+        ctx.strokeStyle = '#00FF66';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x, BASE_TOP, 36, GROUND - BASE_TOP);
+        /* Rim */
+        ctx.fillStyle = '#00FF66';
+        ctx.fillRect(x - 3, BASE_TOP - 4, 42, 5);
+        /* Potion */
+        ctx.fillStyle = 'rgba(0,255,102,0.35)';
+        ctx.fillRect(x + 2, GROUND - 20, 32, 18);
+        /* Little mutant face in the potion */
+        ctx.fillStyle = '#fff';
+        ctx.beginPath(); ctx.arc(b.x - 6, GROUND - 12, 3, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(b.x + 6, GROUND - 12, 3, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#000';
+        ctx.beginPath(); ctx.arc(b.x - 6, GROUND - 12, 1.5, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(b.x + 6, GROUND - 12, 1.5, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#000';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(b.x, GROUND - 8, 4, 0.15 * Math.PI, 0.85 * Math.PI);
+        ctx.stroke();
+    }
+
+    /* An incoming mutant: a small furry blob with a trail, tumbling. */
+    function drawRaider(ctx, r) {
+        var i, a;
+        /* Trail back to where it came from */
+        ctx.strokeStyle = 'rgba(255,159,28,0.55)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(r.sx, r.sy);
+        ctx.lineTo(r.x, r.y);
+        ctx.stroke();
+        ctx.save();
+        ctx.translate(r.x, r.y);
+        ctx.rotate(r.rot);
+        ctx.beginPath();
+        for (i = 0; i < 5; i++) {
+            a = (i / 5) * Math.PI * 2 - Math.PI / 2;
+            var rad = r.r * r.spikes[i];
+            if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+            else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+        }
+        ctx.closePath();
+        ctx.fillStyle = r.color;
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.fillStyle = '#fff';
+        ctx.beginPath(); ctx.arc(-3, -2, 2.2, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(3, -2, 2.2, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#000';
+        ctx.beginPath(); ctx.arc(-3, -2, 1, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(3, -2, 1, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#000';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(0, 1, 3, 0.15 * Math.PI, 0.85 * Math.PI);
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    /* ---------- Game wiring (browser only) ---------- */
+
+    function loadBest() {
+        try { return parseInt(window.localStorage.getItem(BEST_KEY), 10) || 0; } catch (e) { return 0; }
+    }
+    function saveBest(v) {
+        try { window.localStorage.setItem(BEST_KEY, String(v)); } catch (e) {}
+    }
+
+    var api = {
+        createBases: createBases, createRaider: createRaider,
+        updateRaider: updateRaider, landOnBase: landOnBase,
+        circleHit: circleHit, blastHits: blastHits,
+        createBlast: createBlast, updateBlast: updateBlast,
+        nearestBase: nearestBase, fireBlast: fireBlast,
+        waveRaiderCount: waveRaiderCount, waveBonus: waveBonus,
+        W: W, H: H, GROUND: GROUND, AMMO_PER_WAVE: AMMO_PER_WAVE
+    };
+    if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
+    if (typeof document === 'undefined') return;
+
+    document.addEventListener('DOMContentLoaded', function () {
+        var cv = document.getElementById('gameCanvas');
+        if (!cv) return;
+        var ctx = cv.getContext('2d');
+        /* V19: back the canvas at display size x DPR (capped 2x)
+         * and scale the context, so the game stays crisp when the
+         * stage grows. Logic still plays in fixed W x H units.
+         * Guarded: if mm-scale.js failed to load, the game still
+         * plays, just at its old fixed sharpness. */
+        if (typeof window !== 'undefined' && typeof window.mmFitCanvas === 'function') {
+            window.mmFitCanvas(cv, ctx, W, H);
+        }
+        var scoreEl = document.getElementById('gameScore');
+        var waveEl = document.getElementById('gameWave');
+        var basesEl = document.getElementById('gameBases');
+        var ammoEl = document.getElementById('gameAmmo');
+        var bestEl = document.getElementById('gameBest');
+        var overEl = document.getElementById('gameOver');
+        var startBtn = document.getElementById('gameStart');
+        var pauseBtn = document.getElementById('gamePause');
+        var restartBtn = document.getElementById('gameRestart');
+
+        var state, raf = null, lastTs = 0;
+        var best = loadBest();
+        function sfx(name) { if (typeof window !== 'undefined' && window.mmSound) window.mmSound[name](); }
+
+        function setText(el, v) { if (el) el.textContent = String(v); }
+        function basesLeft() {
+            return state.bases.filter(function (b) { return b.alive; }).length;
+        }
+        function refreshBar() {
+            setText(scoreEl, 'SCORE: ' + state.score);
+            setText(waveEl, 'WAVE: ' + state.wave);
+            setText(basesEl, 'BASES: ' + basesLeft());
+            setText(ammoEl, 'AMMO: ' + state.ammo);
+            setText(bestEl, 'BEST: ' + Math.max(best, state.score));
+        }
+
+        function reset() {
+            state = {
+                score: 0, wave: 1, over: false,
+                started: false, paused: false,
+                bases: createBases(), raiders: [], blasts: [],
+                tracers: [], debris: [],
+                ammo: AMMO_PER_WAVE, toSpawn: waveRaiderCount(1),
+                spawnTimer: 1.0, betweenWaves: 0,
+                mouse: { x: W / 2, y: H / 2, inside: false }
+            };
+            if (overEl) overEl.textContent = '';
+            refreshBar();
+        }
+
+        function endGame(msg) {
+            state.over = true;
+            sfx('lose');
+            if (window.mmScores) window.mmScores.offer('missile', state.score, state.score > best);
+            if (state.score > best) { best = state.score; saveBest(best); }
+            if (overEl) overEl.textContent = msg + '  Final score: ' + state.score + (state.score >= best && state.score > 0 ? ' — NEW BEST!' : '');
+            refreshBar();
+            if (startBtn) startBtn.disabled = false;
+            if (pauseBtn) { pauseBtn.disabled = true; pauseBtn.textContent = 'PAUSE'; }
+            cancelAnimationFrame(raf); raf = null;
+        }
+
+        function burst(x, y, color, n) {
+            var i, a, sp;
+            for (i = 0; i < n; i++) {
+                a = Math.random() * Math.PI * 2;
+                sp = 30 + Math.random() * 90;
+                state.debris.push({
+                    x: x, y: y,
+                    vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+                    life: 0.6, color: color
+                });
+            }
+        }
+
+        function update(dt) {
+            if (state.over) return;
+            var i, j, r;
+
+            /* Between waves: count down, then start the next one. */
+            if (state.betweenWaves > 0) {
+                state.betweenWaves -= dt;
+                if (state.betweenWaves <= 0) {
+                    state.betweenWaves = 0;
+                    state.wave += 1;
+                    state.ammo = AMMO_PER_WAVE;
+                    state.toSpawn = waveRaiderCount(state.wave);
+                    state.spawnTimer = 1.0;
+                    if (overEl) overEl.textContent = '';
+                    refreshBar();
+                }
+            }
+
+            /* Spawn the wave's raiders, staggered. */
+            if (state.toSpawn > 0 && state.betweenWaves <= 0) {
+                state.spawnTimer -= dt;
+                if (state.spawnTimer <= 0) {
+                    state.raiders.push(createRaider(state.bases, Math.random, state.wave));
+                    state.toSpawn -= 1;
+                    state.spawnTimer = Math.max(0.35, 0.9 - state.wave * 0.05);
+                }
+            }
+
+            /* Raiders fall */
+            for (i = state.raiders.length - 1; i >= 0; i--) {
+                r = state.raiders[i];
+                if (updateRaider(r, dt)) {
+                    state.raiders.splice(i, 1);
+                    var hit = landOnBase(r, state.bases);
+                    if (hit) {
+                        hit.alive = false;
+                        sfx('hurt');
+                        burst(hit.x, GROUND - 20, '#FF5C8A', 12);
+                        if (basesLeft() === 0) {
+                            endGame('GAME OVER! All six labs are smashed.');
+                            return;
+                        }
+                    } else {
+                        burst(r.x, GROUND - 4, '#FF9F1C', 6);
+                    }
+                    refreshBar();
+                }
+            }
+
+            /* Blasts expand, shrink, and catch raiders */
+            for (i = state.blasts.length - 1; i >= 0; i--) {
+                var b = state.blasts[i];
+                if (!updateBlast(b, dt)) { state.blasts.splice(i, 1); continue; }
+                if (b.r > 8) {
+                    for (j = state.raiders.length - 1; j >= 0; j--) {
+                        if (blastHits(b, state.raiders[j])) {
+                            burst(state.raiders[j].x, state.raiders[j].y,
+                                  state.raiders[j].color, 8);
+                            state.score += 25;
+                            sfx('hit');
+                            state.raiders.splice(j, 1);
+                        }
+                    }
+                }
+            }
+
+            /* Tracers fade */
+            for (i = state.tracers.length - 1; i >= 0; i--) {
+                state.tracers[i].life -= dt;
+                if (state.tracers[i].life <= 0) state.tracers.splice(i, 1);
+            }
+
+            /* Debris fades */
+            for (i = state.debris.length - 1; i >= 0; i--) {
+                state.debris[i].x += state.debris[i].vx * dt;
+                state.debris[i].y += state.debris[i].vy * dt;
+                state.debris[i].life -= dt;
+                if (state.debris[i].life <= 0) state.debris.splice(i, 1);
+            }
+
+            /* Wave cleared? */
+            if (!state.over && state.toSpawn === 0 && state.raiders.length === 0 &&
+                state.betweenWaves <= 0) {
+                var bonus = waveBonus(basesLeft(), state.ammo);
+                state.score += bonus;
+                sfx('wave');
+                if (overEl) overEl.textContent = 'WAVE ' + state.wave + ' CLEAR! Bonus +' + bonus +
+                    ' — ' + basesLeft() + ' labs saved, ' + state.ammo + ' blasts left.';
+                state.betweenWaves = 1.8;
+                refreshBar();
+            }
+            refreshBar();
+        }
+
+        function draw() {
+            var i;
+            ctx.clearRect(0, 0, W, H);
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0, 0, W, H);
+            /* Ground line */
+            ctx.strokeStyle = '#00FF66';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(0, GROUND);
+            ctx.lineTo(W, GROUND);
+            ctx.stroke();
+            for (i = 0; i < state.bases.length; i++) drawBase(ctx, state.bases[i]);
+            for (i = 0; i < state.raiders.length; i++) drawRaider(ctx, state.raiders[i]);
+            /* Tracers (blast fired from a lab) */
+            for (i = 0; i < state.tracers.length; i++) {
+                var t = state.tracers[i];
+                ctx.globalAlpha = Math.max(0, t.life / 0.25) * 0.8;
+                ctx.strokeStyle = '#00FF66';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(t.x1, t.y1);
+                ctx.lineTo(t.x2, t.y2);
+                ctx.stroke();
+            }
+            ctx.globalAlpha = 1;
+            /* Blasts */
+            for (i = 0; i < state.blasts.length; i++) {
+                var b = state.blasts[i];
+                ctx.fillStyle = 'rgba(0,255,102,0.15)';
+                ctx.beginPath();
+                ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = '#00FF66';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+                if (b.growing) {
+                    ctx.fillStyle = 'rgba(255,255,255,0.6)';
+                    ctx.beginPath();
+                    ctx.arc(b.x, b.y, b.r * 0.4, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+            /* Debris */
+            for (i = 0; i < state.debris.length; i++) {
+                ctx.globalAlpha = Math.max(0, state.debris[i].life / 0.6);
+                ctx.fillStyle = state.debris[i].color;
+                ctx.fillRect(state.debris[i].x - 2, state.debris[i].y - 2, 4, 4);
+            }
+            ctx.globalAlpha = 1;
+            /* Crosshair follows the mouse */
+            if (state.started && !state.over && state.mouse.inside) {
+                var mx = state.mouse.x, my = state.mouse.y;
+                ctx.strokeStyle = '#00FF66';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.arc(mx, my, 12, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.moveTo(mx - 17, my); ctx.lineTo(mx - 7, my);
+                ctx.moveTo(mx + 7, my); ctx.lineTo(mx + 17, my);
+                ctx.moveTo(mx, my - 17); ctx.lineTo(mx, my - 7);
+                ctx.moveTo(mx, my + 7); ctx.lineTo(mx, my + 17);
+                ctx.stroke();
+            }
+            if (!state.started) {
+                ctx.fillStyle = '#00FF66';
+                ctx.font = 'bold 19px monospace';
+                ctx.textAlign = 'center';
+                ctx.fillText('MUTANT MISSILE COMMAND', W / 2, 150);
+                ctx.font = '14px monospace';
+                ctx.fillText('Press START — then click to blast them!', W / 2, 178);
+            }
+        }
+
+        function loop(ts) {
+            if (state.over) return;
+            var dt = Math.min(0.05, (ts - lastTs) / 1000 || 0.016);
+            lastTs = ts;
+            if (!state.paused) update(dt);
+            draw();
+            raf = requestAnimationFrame(loop);
+        }
+
+        function start() {
+            reset();
+            state.started = true;
+            state.paused = false;
+            if (startBtn) startBtn.disabled = true;
+            if (pauseBtn) { pauseBtn.disabled = false; pauseBtn.textContent = 'PAUSE'; }
+            lastTs = performance.now();
+            cancelAnimationFrame(raf);
+            raf = requestAnimationFrame(loop);
+        }
+
+        function canvasPos(e) {
+            var rect = cv.getBoundingClientRect();
+            var cx = (e.clientX !== undefined) ? e.clientX : e.touches[0].clientX;
+            var cy = (e.clientY !== undefined) ? e.clientY : e.touches[0].clientY;
+            return {
+                x: (cx - rect.left) * (W / rect.width),
+                y: (cy - rect.top) * (H / rect.height)
+            };
+        }
+
+        cv.addEventListener('mousemove', function (e) {
+            var p = canvasPos(e);
+            state.mouse.x = p.x;
+            state.mouse.y = p.y;
+            state.mouse.inside = true;
+        });
+        cv.addEventListener('mouseleave', function () {
+            state.mouse.inside = false;
+        });
+        cv.addEventListener('click', function (e) {
+            if (!state || !state.started || state.over) return;
+            var p = canvasPos(e);
+            fireBlast(state, p.x, p.y);
+            sfx('blast');
+            refreshBar();
+        });
+        cv.addEventListener('touchstart', function (e) {
+            e.preventDefault();
+            if (!state || !state.started || state.over) return;
+            var p = canvasPos(e);
+            fireBlast(state, p.x, p.y);
+            sfx('blast');
+            refreshBar();
+        }, { passive: false });
+
+        if (startBtn) startBtn.addEventListener('click', start);
+        if (restartBtn) restartBtn.addEventListener('click', start);
+        if (pauseBtn) pauseBtn.addEventListener('click', function () {
+            if (!state || !state.started || state.over) return;
+            state.paused = !state.paused;
+            pauseBtn.textContent = state.paused ? 'RESUME' : 'PAUSE';
+        });
+
+        reset();
+        state.started = false;
+        draw();
+    });
+})();
+
+</script>
+</body>
+</html>

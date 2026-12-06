@@ -1,0 +1,11 @@
+{
+  "name": "snake",
+  "label": "Tube Snake",
+  "description": "Eat the orbs, grow longer, and do not eat yourself. An arcade game from glyndavies.co.uk, ported to run inside the dashboard.",
+  "version": "1.0",
+  "enabledByDefault": true,
+  "category": "Games",
+  "symbol": "game",
+  "pane": true,
+  "tabGroup": "apps"
+}

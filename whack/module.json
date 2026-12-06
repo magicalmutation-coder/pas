@@ -1,0 +1,11 @@
+{
+  "name": "whack",
+  "label": "Whack-a-Mutant",
+  "description": "Thirty seconds, nine tubes, one hammer of a hand. An arcade game from glyndavies.co.uk, ported to run inside the dashboard.",
+  "version": "1.0",
+  "enabledByDefault": true,
+  "category": "Games",
+  "symbol": "game",
+  "pane": true,
+  "tabGroup": "apps"
+}

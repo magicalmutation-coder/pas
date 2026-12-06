@@ -1,6 +1,21 @@
 {
   "apps": [
     {
+      "name": "asteroids",
+      "label": "Mutant Asteroids",
+      "description": "Blast the tumbling mutants apart. An arcade game from glyndavies.co.uk, ported to run inside the dashboard.",
+      "category": "Games",
+      "version": "1.0",
+      "author": "magicalmutation-coder",
+      "certified": false,
+      "sha256": "ba0da4a757a3c7ea883fddfba8148c6f80123d08c3c8cdc69fb1198d94892f2f",
+      "hashAlgo": "content-lf-sha256/1",
+      "permissions": [],
+      "capabilities": [
+        "page.sameorigin"
+      ]
+    },
+    {
       "name": "avatar-pack",
       "label": "Extra Avatars",
       "description": "Ten more PowerAgent avatars: yeti, unicorn, mermaid, kraken, paratrooper, tanker, grenadier, battle mech, centaur and minotaur. Installing copies them into assets\\avatars\\ so they appear in the avatar picker.",
@@ -145,6 +160,21 @@
       ]
     },
     {
+      "name": "breakout",
+      "label": "Test Tube Breakout",
+      "description": "Smash the lab's tubes with a bouncing mutant. An arcade game from glyndavies.co.uk, ported to run inside the dashboard.",
+      "category": "Games",
+      "version": "1.0",
+      "author": "magicalmutation-coder",
+      "certified": false,
+      "sha256": "7aef9020a02f9d32f43417fe6cf7279d4e755b35da10630530fb17d42e2fd43d",
+      "hashAlgo": "content-lf-sha256/1",
+      "permissions": [],
+      "capabilities": [
+        "page.sameorigin"
+      ]
+    },
+    {
       "name": "connect4",
       "label": "Connect 4",
       "description": "The first Game House pack: drop discs, make four in a row. Perfect information, two to eight seats in pairs - the referee validates every drop, so it is a fair test of the bots before Risk arrives.",
@@ -157,6 +187,36 @@
       "permissions": [],
       "capabilities": [
         "server.code"
+      ]
+    },
+    {
+      "name": "defender",
+      "label": "Mutant Defender",
+      "description": "Guard the little mutants on the ground. An arcade game from glyndavies.co.uk, ported to run inside the dashboard.",
+      "category": "Games",
+      "version": "1.0",
+      "author": "magicalmutation-coder",
+      "certified": false,
+      "sha256": "d181df75eb48893b4201f9318deb4a46062ffa11a4581a91f93dd77f3c67f872",
+      "hashAlgo": "content-lf-sha256/1",
+      "permissions": [],
+      "capabilities": [
+        "page.sameorigin"
+      ]
+    },
+    {
+      "name": "galaga",
+      "label": "Deluxe Galaga",
+      "description": "Swooping mutants, diving mutants, Challenge waves. An arcade game from glyndavies.co.uk, ported to run inside the dashboard.",
+      "category": "Games",
+      "version": "1.0",
+      "author": "magicalmutation-coder",
+      "certified": false,
+      "sha256": "1a914190243b837c27293eddea898fd9a7922f92d95b142f76c823d77f1dc873",
+      "hashAlgo": "content-lf-sha256/1",
+      "permissions": [],
+      "capabilities": [
+        "page.sameorigin"
       ]
     },
     {
@@ -217,6 +277,66 @@
       ]
     },
     {
+      "name": "invaders",
+      "label": "Mutant Invaders",
+      "description": "Shoot the marching mutants before they reach the tube rack. An arcade game from glyndavies.co.uk, ported to run inside the dashboard.",
+      "category": "Games",
+      "version": "1.0",
+      "author": "magicalmutation-coder",
+      "certified": false,
+      "sha256": "86983cf1e79c0a524e7b0765a78add7b2bf3641422554bf812d221459679ff14",
+      "hashAlgo": "content-lf-sha256/1",
+      "permissions": [],
+      "capabilities": [
+        "page.sameorigin"
+      ]
+    },
+    {
+      "name": "memory",
+      "label": "Mutant Memory-Match",
+      "description": "Flip the tubes and find the pairs. An arcade game from glyndavies.co.uk, ported to run inside the dashboard.",
+      "category": "Games",
+      "version": "1.0",
+      "author": "magicalmutation-coder",
+      "certified": false,
+      "sha256": "3f3ab42422cee99ce955fc63b089da608d36259e698d2e1b690627707f0ae050",
+      "hashAlgo": "content-lf-sha256/1",
+      "permissions": [],
+      "capabilities": [
+        "page.sameorigin"
+      ]
+    },
+    {
+      "name": "missile",
+      "label": "Mutant Missile Command",
+      "description": "Blast the falling mutants out of the sky. An arcade game from glyndavies.co.uk, ported to run inside the dashboard.",
+      "category": "Games",
+      "version": "1.0",
+      "author": "magicalmutation-coder",
+      "certified": false,
+      "sha256": "e3feb9fcf7a6c0d416b73706608a771cb42ec74dc8886599a2e88ae29911ab0c",
+      "hashAlgo": "content-lf-sha256/1",
+      "permissions": [],
+      "capabilities": [
+        "page.sameorigin"
+      ]
+    },
+    {
+      "name": "pong",
+      "label": "Mutant Pong",
+      "description": "First to ten against the machine. An arcade game from glyndavies.co.uk, ported to run inside the dashboard.",
+      "category": "Games",
+      "version": "1.0",
+      "author": "magicalmutation-coder",
+      "certified": false,
+      "sha256": "e5b2ae5a2c349a46e0a4f860e6c77ab2d74cf23a477394ab0cec0351c8dec6a0",
+      "hashAlgo": "content-lf-sha256/1",
+      "permissions": [],
+      "capabilities": [
+        "page.sameorigin"
+      ]
+    },
+    {
       "name": "risk",
       "label": "Risk",
       "description": "The classic: 42 territories, six continents, dice decided by the referee. Turns run deploy, then as many attacks as you like, then one fortify - the bots play their whole turn in one run. Teams are supported, so bots vs the humans is a real game.",
@@ -258,6 +378,36 @@
       "author": "magicalmutation-coder",
       "certified": false,
       "sha256": "10b6fc9db05b5e24e88db789c3e0721f289e4342f579538310358c6b325ac5f9",
+      "hashAlgo": "content-lf-sha256/1",
+      "permissions": [],
+      "capabilities": [
+        "page.sameorigin"
+      ]
+    },
+    {
+      "name": "snake",
+      "label": "Tube Snake",
+      "description": "Eat the orbs, grow longer, and do not eat yourself. An arcade game from glyndavies.co.uk, ported to run inside the dashboard.",
+      "category": "Games",
+      "version": "1.0",
+      "author": "magicalmutation-coder",
+      "certified": false,
+      "sha256": "a6846a993beceb11584a675bc5b40769c0921b3833f943a49dcf801be0292494",
+      "hashAlgo": "content-lf-sha256/1",
+      "permissions": [],
+      "capabilities": [
+        "page.sameorigin"
+      ]
+    },
+    {
+      "name": "stacker",
+      "label": "Mutant Stacker",
+      "description": "Stack the tubes as high as you can without toppling them. An arcade game from glyndavies.co.uk, ported to run inside the dashboard.",
+      "category": "Games",
+      "version": "1.0",
+      "author": "magicalmutation-coder",
+      "certified": false,
+      "sha256": "96067fbf2494a5de5072152c4cf2e7fc75ef93aa4cd167c581e52ab5efb562d8",
       "hashAlgo": "content-lf-sha256/1",
       "permissions": [],
       "capabilities": [
@@ -352,6 +502,21 @@
         "http.routes",
         "page.sameorigin",
         "server.code"
+      ]
+    },
+    {
+      "name": "whack",
+      "label": "Whack-a-Mutant",
+      "description": "Thirty seconds, nine tubes, one hammer of a hand. An arcade game from glyndavies.co.uk, ported to run inside the dashboard.",
+      "category": "Games",
+      "version": "1.0",
+      "author": "magicalmutation-coder",
+      "certified": false,
+      "sha256": "df11202ba3fd6e649ac7100066df6dc228cf573f27fff280faabe4e5c017f478",
+      "hashAlgo": "content-lf-sha256/1",
+      "permissions": [],
+      "capabilities": [
+        "page.sameorigin"
       ]
     },
     {

@@ -1,0 +1,1299 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mutant Stacker</title>
+<link rel="stylesheet" href="/assets/theme.css">
+<style>
+/* ===== css/v24.css (V31 consolidated) ===== */
+/* ============================================================
+   V24 — DEFENDER + DELUXE GALAGA + MEMORY-MATCH + MUTANT LAB
+   + arcade sound. Three new arcade games, one invention
+   machine, and the speaker toggle. Green-on-black, same as
+   the rest of the site.
+   ============================================================ */
+
+/* --- Memory-match grid: 4x4 face-down tubes --- */
+.mm-memory-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+    max-width: 460px;
+    margin: 14px auto 0;
+}
+.mm-memory-card {
+    position: relative;
+    height: 120px;
+    padding: 0;
+    border: 2px solid var(--accent, #00FF66);
+    border-radius: 0 0 22px 22px;
+    background: linear-gradient(#001a08, #000);
+    overflow: hidden;
+    cursor: pointer;
+    box-shadow: inset 0 0 12px rgba(0, 255, 102, 0.2);
+    font-family: monospace;
+}
+.mm-memory-card::after {
+    /* The potion at the bottom of the tube */
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 26px;
+    background: rgba(0, 255, 102, 0.18);
+    border-top: 1px solid rgba(0, 255, 102, 0.5);
+    z-index: 1;
+}
+.mm-memory-mutant {
+    position: absolute;
+    left: 50%;
+    bottom: 6px;
+    width: 76px;
+    height: 76px;
+    margin-left: -38px;
+    transform: translateY(105px);
+    transition: transform 0.28s cubic-bezier(0.2, 1.3, 0.4, 1);
+    z-index: 2;
+    filter: drop-shadow(0 0 8px rgba(0, 255, 102, 0.45));
+}
+.mm-memory-mutant svg {
+    width: 76px;
+    height: 76px;
+}
+.mm-memory-card.flipped .mm-memory-mutant,
+.mm-memory-card.matched .mm-memory-mutant {
+    transform: translateY(0);
+}
+.mm-memory-cover {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 2.2em;
+    font-weight: bold;
+    color: var(--text, #00FF66);
+    text-shadow: 0 0 10px rgba(0, 255, 102, 0.6);
+    z-index: 3;
+    transition: opacity 0.2s ease;
+}
+.mm-memory-card.flipped .mm-memory-cover,
+.mm-memory-card.matched .mm-memory-cover {
+    opacity: 0;
+}
+.mm-memory-card.matched {
+    border-color: #FFD23F;
+    box-shadow: inset 0 0 12px rgba(255, 210, 63, 0.35), 0 0 10px rgba(255, 210, 63, 0.35);
+}
+.mm-memory-card:focus-visible {
+    outline: 3px solid #FFD23F;
+    outline-offset: 2px;
+}
+
+/* --- Defender touch pad: four directions + fire --- */
+.mm-touch-defender {
+    flex-wrap: wrap;
+    max-width: 340px;
+    margin-left: auto;
+    margin-right: auto;
+}
+.mm-touch-defender .term-btn {
+    flex: 1 1 28%;
+}
+
+/* --- Mutant Lab generator --- */
+.mm-lab-machine {
+    max-width: 460px;
+    margin: 16px auto 0;
+    padding: 18px 14px;
+    border: 2px solid var(--accent, #00FF66);
+    background: #001a08;
+    box-shadow: 0 0 14px rgba(0, 255, 102, 0.3);
+    text-align: center;
+}
+.mm-lab-machine canvas {
+    display: block;
+    margin: 0 auto;
+    background: #000;
+    border: 2px solid var(--accent, #00FF66);
+    box-shadow: 0 0 14px rgba(0, 255, 102, 0.3);
+}
+.mm-lab-machine h2 {
+    margin: 14px 0 4px;
+    color: var(--text, #00FF66);
+    font-family: monospace;
+    letter-spacing: 1px;
+}
+.mm-lab-machine p {
+    line-height: 1.6;
+}
+.mm-lab-stats {
+    font-size: 0.85em;
+    opacity: 0.85;
+}
+
+/* --- Sound toggle: muted state reads clearly --- */
+#gameSound {
+    min-width: 132px;
+}
+
+@media (max-width: 600px) {
+    .mm-memory-card { height: 96px; }
+    .mm-memory-mutant, .mm-memory-mutant svg { width: 60px; height: 60px; }
+    .mm-memory-mutant { margin-left: -30px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mm-memory-mutant, .mm-memory-cover { transition: none; }
+}
+
+/* ===== css/v26.css (V31 consolidated) ===== */
+/* ============================================================
+   V26 — LAB LEADERBOARD (high scores for the whole arcade).
+   Test-tube charts: each score is a tube filling up with
+   green liquid, the champion's tube gets a mutant face on
+   top, and the average is a gold tube at the end of the row.
+   Green-on-black, same as the rest of the site. The fills
+   sit at their final height from the server; js/highscores.js
+   only animates them rising on load.
+   ============================================================ */
+
+/* --- The save box on a game-over screen --- */
+.mm-hs-save {
+    max-width: 560px;
+    margin: 14px auto 0;
+    padding: 14px 16px;
+    border: 2px solid var(--accent, #00FF66);
+    border-radius: 10px;
+    background: #001a08;
+    box-shadow: 0 0 14px rgba(0, 255, 102, 0.3);
+    text-align: center;
+}
+.mm-hs-save-title {
+    font-size: 1.1em;
+    font-weight: bold;
+    margin: 0 0 6px;
+}
+.mm-hs-save form {
+    margin: 10px 0 4px;
+}
+.mm-hs-save label {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 0.95em;
+}
+.mm-hs-save input[type="text"] {
+    display: block;
+    width: 120px;
+    margin: 0 auto 10px;
+    padding: 8px 10px;
+    text-align: center;
+    font-family: monospace;
+    font-size: 1.3em;
+    letter-spacing: 6px;
+    text-transform: uppercase;
+    color: var(--text, #00FF66);
+    background: #000;
+    border: 2px solid var(--accent, #00FF66);
+    border-radius: 6px;
+}
+.mm-hs-save input[type="text"]:focus {
+    outline: 3px solid #FFD23F;
+    outline-offset: 2px;
+}
+.mm-hs-save .term-btn {
+    font-size: 1.05em;
+    padding: 10px 20px;
+}
+
+/* --- Notices and empty states --- */
+.mm-hs-notice {
+    max-width: 760px;
+    margin: 14px auto;
+    padding: 12px 16px;
+    border: 2px solid #00FF66;
+    border-radius: 10px;
+    background: #001a08;
+    box-shadow: 0 0 14px rgba(0, 255, 102, 0.3);
+    text-align: center;
+    font-weight: bold;
+}
+.mm-hs-empty {
+    text-align: center;
+    font-size: 1.05em;
+    padding: 10px 0;
+}
+.mm-hs-stats {
+    text-align: center;
+    line-height: 1.9;
+}
+
+/* --- The tube charts --- */
+.mm-hs-chart {
+    max-width: 860px;
+    margin: 18px auto 6px;
+}
+.mm-hs-chart {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 8px;
+}
+.mm-hs-col {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+}
+.mm-hs-champ {
+    width: 44px;
+    height: 44px;
+    margin-bottom: 2px;
+    filter: drop-shadow(0 0 8px rgba(0, 255, 102, 0.5));
+}
+.mm-hs-avg-star {
+    height: 44px;
+    line-height: 44px;
+    font-size: 1.8em;
+    color: #FFD23F;
+    text-shadow: 0 0 10px rgba(255, 210, 63, 0.6);
+}
+.mm-hs-tube {
+    position: relative;
+    width: 100%;
+    max-width: 64px;
+    height: 150px;
+    border: 2px solid var(--accent, #00FF66);
+    border-bottom-width: 3px;
+    border-radius: 0 0 22px 22px;
+    background: linear-gradient(#001a08, #000);
+    box-shadow: inset 0 0 12px rgba(0, 255, 102, 0.2);
+    overflow: hidden;
+}
+.mm-hs-fill {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: var(--h, 4%);
+    background: linear-gradient(rgba(0, 255, 102, 0.85), rgba(0, 255, 102, 0.45));
+    border-top: 1px solid rgba(0, 255, 102, 0.9);
+    transition: height 0.9s ease;
+}
+.mm-hs-avg-tube {
+    border-color: #FFD23F;
+    box-shadow: inset 0 0 12px rgba(255, 210, 63, 0.25);
+}
+.mm-hs-avg-tube .mm-hs-fill {
+    background: linear-gradient(rgba(255, 210, 63, 0.9), rgba(255, 210, 63, 0.5));
+    border-top-color: rgba(255, 210, 63, 0.95);
+}
+.mm-hs-champ-col .mm-hs-tube {
+    border-color: #FFD23F;
+    box-shadow: inset 0 0 12px rgba(255, 210, 63, 0.25), 0 0 10px rgba(255, 210, 63, 0.35);
+}
+.mm-hs-lab {
+    margin-top: 6px;
+    font-size: 0.8em;
+    line-height: 1.4;
+    text-align: center;
+    word-break: break-word;
+}
+.mm-hs-overview .mm-hs-tube {
+    height: 120px;
+}
+
+/* --- The top-10 table --- */
+.mm-hs-table {
+    width: 100%;
+    max-width: 640px;
+    margin: 16px auto 4px;
+    border-collapse: collapse;
+    font-family: monospace;
+}
+.mm-hs-table th,
+.mm-hs-table td {
+    padding: 6px 10px;
+    border-bottom: 1px solid rgba(0, 255, 102, 0.3);
+    text-align: left;
+}
+.mm-hs-table th {
+    color: var(--text, #00FF66);
+    letter-spacing: 1px;
+    border-bottom-width: 2px;
+}
+.mm-hs-table tr.mm-hs-first td {
+    color: #FFD23F;
+    font-weight: bold;
+}
+
+/* --- Lobby: the lab best under each game's own best --- */
+.mm-lab-best {
+    display: block;
+    margin-top: 6px;
+    font-size: 0.85em;
+    opacity: 0.9;
+}
+
+@media (max-width: 600px) {
+    .mm-hs-tube { height: 110px; }
+    .mm-hs-overview .mm-hs-tube { height: 90px; }
+    .mm-hs-champ { width: 34px; height: 34px; }
+    .mm-hs-avg-star { height: 34px; line-height: 34px; font-size: 1.4em; }
+    .mm-hs-lab { font-size: 0.7em; }
+    .mm-hs-chart { gap: 4px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mm-hs-fill { transition: none; }
+}
+
+/* ============================================================
+   V19 — SCALABLE ARCADE.
+   The game windows grow with the screen instead of stopping
+   at their fixed size. The page column on game pages widens
+   (but stays clear of the fixed side rails), the stage grows
+   with it, and the canvas is backed at display size x DPR
+   (js/mm-scale.js) so it stays crisp instead of going soft.
+   Game logic still plays in its fixed virtual resolution —
+   only the rendering scales, so speeds, sizes, scoring and
+   difficulty are exactly as before. Below 1280px nothing
+   changes: phones and small laptops play exactly as before.
+   ============================================================ */
+
+/* --- Wider page + stage on big screens only --- */
+@media (min-width: 1280px) {
+    /* Page: up to 1240px, but always 220px narrower than the
+       viewport so the fixed side rails (92px a side, 6px in)
+       never sit on top of the game. At a 1280px viewport that
+       is a 1060px page; at 1600px and up it is the full 1240px. */
+    .mm-page.mm-page-wide {
+        max-width: min(1240px, calc(100vw - 220px));
+    }
+
+    /* Stage + canvas: fill the widened page, up to 1160px of
+       game. The old 480/720px caps in v16/v18 are overridden
+       here; aspect ratio is kept by height:auto on the canvas. */
+    .mm-page-wide .mm-game-stage {
+        max-width: 1160px;
+    }
+    .mm-page-wide .mm-game-stage canvas {
+        max-width: none;
+    }
+
+    /* Snake is square: cap it lower so it doesn't grow into a
+       1160px-tall tower — 780px is still over twice its old size. */
+    .mm-page-wide .mm-game-stage-square {
+        max-width: 780px;
+    }
+
+    /* Whack-a-Mutant: bigger tubes, bigger mutants, same 3x3
+       grid, same pop timing and scoring. */
+    .mm-page-wide .mm-whack-grid {
+        max-width: 900px;
+        gap: 16px;
+    }
+    .mm-page-wide .mm-whack-tube {
+        height: 250px;
+    }
+    .mm-page-wide .mm-whack-tube::after {
+        /* The potion at the bottom of the tube */
+        height: 48px;
+    }
+    .mm-page-wide .mm-whack-mutant,
+    .mm-page-wide .mm-whack-mutant svg {
+        width: 168px;
+        height: 168px;
+    }
+    .mm-page-wide .mm-whack-mutant {
+        margin-left: -84px;
+        /* Hidden: 168px mutant + 8px from the bottom of a
+           250px tube needs 200px down to clear the rim. */
+        transform: translateY(200px);
+    }
+    .mm-page-wide .mm-whack-points {
+        font-size: 1.5em;
+    }
+    .mm-page-wide .mm-whack-tube.whacked .mm-whack-mutant {
+        animation: mm-whack-squash-big 0.25s ease-in;
+    }
+}
+
+@keyframes mm-whack-squash-big {
+    0%   { transform: translateY(0) scale(1); }
+    50%  { transform: translateY(0) scale(1.25, 0.7); }
+    100% { transform: translateY(200px) scale(1); }
+}
+
+/* --- Full screen (any viewport) ---
+   The whole game page goes full screen, so the score bar stays
+   visible; the title and mutant row hide to give the game room.
+   The canvas is capped by height too, so a wide-but-short
+   screen gets a game that fits instead of one that scrolls. */
+.mm-page-wide:fullscreen {
+    max-width: none;
+    width: 100%;
+    height: 100%;
+    overflow-y: auto;
+    background: #000;
+    padding: 16px;
+}
+.mm-page-wide:fullscreen h1,
+.mm-page-wide:fullscreen .mm-tube-row {
+    display: none;
+}
+.mm-page-wide:fullscreen .mm-game-stage {
+    max-width: none;
+}
+.mm-page-wide:fullscreen .mm-game-stage canvas {
+    max-width: 100%;
+    max-height: calc(100vh - 170px);
+}
+.mm-page-wide:fullscreen .mm-whack-grid {
+    max-width: 1100px;
+}
+
+/* The dashboard pane is its own viewport; give the stage room without
+   letting a fullscreen game push the layout. */
+body{margin:0;overflow:hidden}
+.mm-page{max-width:none;margin:0;padding:8px}
+canvas{max-width:100%}
+</style>
+</head>
+<body>
+<div class="mm-page mm-page-wide" id="gamePage">
+    <h1>&#129518; TUBE STACKER &#129518;</h1>
+
+    
+
+    <div class="mm-game-bar">
+        <span id="gameScore">SCORE: 0</span>
+        <span id="gameLevel">LEVEL: 1</span>
+        <span id="gameBest">BEST: 0</span>
+    </div>
+
+    <div class="mm-game-stage">
+        <canvas id="gameCanvas" width="480" height="360"></canvas>
+        <div class="mm-game-buttons">
+            <button type="button" id="gameStart" class="term-btn">START</button>
+            <button type="button" id="gamePause" class="term-btn" disabled>PAUSE</button>
+            <button type="button" id="gameRestart" class="term-btn">PLAY AGAIN</button>
+            <button type="button" id="gameFullscreen" class="term-btn">FULL SCREEN</button>
+            <button type="button" id="gameSound" class="term-btn">&#128266; SOUND ON</button>
+        </div>
+        <div class="mm-touch">
+            <button type="button" id="touchLeft" class="term-btn">&#8592;</button>
+            <button type="button" id="touchDown" class="term-btn">&#8595;</button>
+            <button type="button" id="touchRight" class="term-btn">&#8594;</button>
+            <button type="button" id="touchRotate" class="term-btn">SPIN</button>
+            <button type="button" id="touchDrop" class="term-btn mm-touch-fire">DROP</button>
+        </div>
+        <div class="mm-game-over" id="gameOver" role="status" aria-live="polite"></div>
+        <div id="mmScoreSave" data-hs-csrf="" data-hs-game="stacker" data-hs-top="" data-hs-initials=""></div>
+    </div>
+
+    <p class="mm-controls">Move: <strong>&#8592; &#8594;</strong> or <strong>A / D</strong>. Spin: <strong>&#8593;</strong> or <strong>W</strong>. Soft drop: <strong>&#8595;</strong> or <strong>S</strong>. Hard drop: <strong>Space</strong>. Or use the buttons above. Three or more tubes of the same colour touching fizz away — 10 points each, with a bonus for four or more, and chains pay double, triple and so on. Every 10 pieces the level rises and the fall gets faster. Game over when the stack reaches the top.</p>
+
+    <p style="text-align:center;"><a class="term-btn" href="/pages/games.php">&#8592; BACK TO THE ARCADE</a></p>
+</div>
+<script>
+/* The site posted scores to /pages/highscores.php, which does not exist here and
+   would navigate the pane away. Keep the API the games call, store the best score
+   locally, and never leave the page. */
+window.mmScores = {
+  offer: function (game, result, isNewBest) {
+    try {
+      var key = 'mm-best-' + game, best = Number(localStorage.getItem(key) || 0);
+      var score = result && (result.score != null ? result.score : result.points);
+      if (score != null && Number(score) > best) localStorage.setItem(key, String(score));
+    } catch (e) {}
+  }
+};
+</script>
+<script>
+/* mm-scale.js */
+/* ============================================================
+   MM-SCALE (V19) — shared scaling helper for the Mutant Arcade.
+   The games still play in their fixed virtual resolution
+   (Invaders 720x480, Pong 480x320, Snake 360x360, Breakout /
+   Asteroids / Missile Command 480x360) — only the rendering
+   scales. Each game calls window.mmFitCanvas(canvas, ctx, W, H)
+   once after getting its context; the helper backs the canvas
+   at display size x devicePixelRatio (capped at 2x, so a retina
+   phone doesn't allocate a silly buffer) and sets the context
+   transform so all existing drawing code keeps working in game
+   units, crisp at any size. It re-fits whenever the canvas is
+   resized, so dragging the browser window wider grows the game
+   live. Pointer positions are mapped with getBoundingClientRect
+   (mmToGame), which is exact at any display size — the games'
+   paddle/crosshair/blast code already did this, and it is the
+   same formula tested here.
+
+   This file also wires the FULL SCREEN button on game pages
+   (button #gameFullscreen, page #gamePage).
+
+   SECURITY: no user text input, no innerHTML, no eval — this
+   file only sizes a canvas and toggles full screen.
+   ============================================================ */
+(function () {
+    'use strict';
+
+    var MAX_DPR = 2;
+
+    /* Pure: backing-store size + render scale for a canvas shown
+     * at cssW CSS px, playing in W x H game units, on a screen
+     * with devicePixelRatio dpr. The scale is uniform (the
+     * backing height is derived from the backing width) so
+     * nothing stretches; a zero/unknown display width falls
+     * back to the virtual size. */
+    function scaleFor(cssW, W, H, dpr) {
+        var d = dpr || 1;
+        if (d < 1) d = 1;
+        if (d > MAX_DPR) d = MAX_DPR;
+        var cw = cssW > 0 ? cssW : W;
+        var bw = Math.max(1, Math.round(cw * d));
+        var bh = Math.max(1, Math.round(bw * H / W));
+        return { backingW: bw, backingH: bh, scale: bw / W, dpr: d };
+    }
+
+    /* Pure: map a pointer position (client coords) to game units
+     * using the canvas's on-screen box. A click at the centre of
+     * a canvas displayed twice as wide still lands dead centre
+     * in game units. */
+    function toGame(clientX, clientY, rect, W, H) {
+        return {
+            x: (clientX - rect.left) * (W / rect.width),
+            y: (clientY - rect.top) * (H / rect.height)
+        };
+    }
+
+    /* Back the canvas at (display size x DPR) and set the context
+     * transform so drawing code keeps working in game units.
+     * Only touches the canvas when something changed — assigning
+     * canvas.width clears the drawing, so we never do it twice
+     * for the same size. */
+    function fitCanvas(cv, ctx, W, H) {
+        if (!cv || !ctx) return null;
+        var cssW = cv.clientWidth || W;
+        var dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
+        var s = scaleFor(cssW, W, H, dpr);
+        if (cv.width !== s.backingW || cv.height !== s.backingH) {
+            cv.width = s.backingW;
+            cv.height = s.backingH;
+        }
+        ctx.setTransform(s.scale, 0, 0, s.scale, 0, 0);
+        return s;
+    }
+
+    /* Fit once, then keep fitting on resize. Wired once per
+     * canvas; ResizeObserver catches layout changes too, and
+     * the window resize listener covers browsers without it. */
+    function wireCanvas(cv, ctx, W, H) {
+        if (!cv || !ctx) return;
+        if (cv._mmScaled) return;
+        cv._mmScaled = true;
+        var refit = function () { fitCanvas(cv, ctx, W, H); };
+        fitCanvas(cv, ctx, W, H);
+        if (typeof window !== 'undefined') {
+            window.addEventListener('resize', refit);
+            if (typeof window.ResizeObserver === 'function') {
+                try {
+                    var ro = new window.ResizeObserver(refit);
+                    ro.observe(cv);
+                } catch (e) { /* resize listener covers it */ }
+            }
+        }
+    }
+
+    /* The FULL SCREEN button on game pages. Full screen goes on
+     * the whole page (#gamePage) so the score bar stays visible;
+     * CSS in v19.css hides the title and mutant row while it
+     * lasts. If the browser has no full-screen API, the button
+     * simply does nothing and the game still plays windowed. */
+    function wireFullscreen() {
+        if (typeof document === 'undefined') return;
+        var btn = document.getElementById('gameFullscreen');
+        var page = document.getElementById('gamePage');
+        if (!btn || !page) return;
+        btn.addEventListener('click', function () {
+            try {
+                if (document.fullscreenElement) {
+                    if (document.exitFullscreen) document.exitFullscreen();
+                } else if (page.requestFullscreen) {
+                    var p = page.requestFullscreen();
+                    if (p && typeof p.catch === 'function') p.catch(function () {});
+                }
+            } catch (e) { /* no full screen here — play windowed */ }
+        });
+        document.addEventListener('fullscreenchange', function () {
+            btn.textContent = document.fullscreenElement ? 'EXIT FULL SCREEN' : 'FULL SCREEN';
+        });
+    }
+
+    var api = {
+        scaleFor: scaleFor, toGame: toGame,
+        fitCanvas: fitCanvas, wireCanvas: wireCanvas, MAX_DPR: MAX_DPR
+    };
+    if (typeof module !== 'undefined' && module.exports) { module.exports = api; }
+    if (typeof window !== 'undefined') {
+        window.mmScaleFor = scaleFor;
+        window.mmToGame = toGame;
+        window.mmFitCanvas = function (cv, ctx, W, H) { wireCanvas(cv, ctx, W, H); };
+        if (typeof document !== 'undefined') {
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', wireFullscreen);
+            } else {
+                wireFullscreen();
+            }
+        }
+    }
+})();
+
+/* mm-sound.js */
+/* ============================================================
+   MM-SOUND (V24) — shared sound helper for the Mutant Arcade.
+   WebAudio tones generated in code: no audio files, no CDN,
+   no downloads. One small helper every game calls with a
+   one-liner (window.mmSound && window.mmSound.shoot();), so
+   if this file ever fails to load the games still play —
+   silently. Sound never starts before the player interacts:
+   the AudioContext is created lazily on the first START click
+   or toggle press. A speaker toggle button (#gameSound) on
+   every game page turns it off and on; the choice is saved in
+   localStorage (mm_sound, default ON, quiet volume).
+
+   SECURITY: no user text input, no innerHTML, no eval — this
+   file only plays tones and flips a button label.
+   ============================================================ */
+(function () {
+    'use strict';
+
+    var KEY = 'mm_sound';
+    var VOLUME = 0.07;
+
+    /* Each sound is a little list of tones: [freq, seconds, wave,
+     * slide-to freq (0 = none), start delay]. All frequencies are
+     * plain numbers — nothing here comes from user input. */
+    var SOUNDS = {
+        shoot:  [[880, 0.09, 'square', 440, 0]],
+        hit:    [[220, 0.14, 'triangle', 90, 0]],
+        hurt:   [[160, 0.25, 'sawtooth', 60, 0]],
+        eat:    [[520, 0.07, 'sine', 0, 0], [780, 0.09, 'sine', 0, 0.07]],
+        pop:    [[600, 0.06, 'sine', 950, 0]],
+        blast:  [[130, 0.35, 'sine', 38, 0], [90, 0.2, 'triangle', 50, 0]],
+        flip:   [[440, 0.05, 'sine', 0, 0]],
+        match:  [[660, 0.09, 'sine', 0, 0], [990, 0.14, 'sine', 0, 0.09]],
+        win:    [[523, 0.12, 'sine', 0, 0], [659, 0.12, 'sine', 0, 0.12], [784, 0.12, 'sine', 0, 0.24], [1047, 0.22, 'sine', 0, 0.36]],
+        lose:   [[300, 0.5, 'sawtooth', 70, 0]],
+        wave:   [[392, 0.1, 'sine', 0, 0], [523, 0.1, 'sine', 0, 0.1], [659, 0.16, 'sine', 0, 0.2]],
+        rescue: [[700, 0.08, 'sine', 0, 0], [900, 0.08, 'sine', 0, 0.08], [1100, 0.14, 'sine', 0, 0.16]]
+    };
+
+    /* Pure: is sound on for a stored value? Anything but the
+     * string '0' counts as on, so a fresh browser defaults on. */
+    function resolveEnabled(stored) {
+        return stored !== '0';
+    }
+
+    function loadEnabled() {
+        try { return resolveEnabled(window.localStorage.getItem(KEY)); } catch (e) { return true; }
+    }
+    function saveEnabled(v) {
+        try { window.localStorage.setItem(KEY, v ? '1' : '0'); } catch (e) {}
+    }
+
+    var ctx = null;
+    var enabled = true;
+    var unlocked = false;
+
+    /* Create (or resume) the AudioContext. Called only from a
+     * user gesture — browsers refuse sound before one. */
+    function ensure() {
+        if (typeof window === 'undefined') return null;
+        if (!window.AudioContext && !window.webkitAudioContext) return null;
+        try {
+            if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+            if (ctx.state === 'suspended') ctx.resume();
+            unlocked = true;
+            return ctx;
+        } catch (e) { return null; }
+    }
+
+    function tone(freq, dur, type, slideTo, delay) {
+        if (!ctx) return;
+        try {
+            var t0 = ctx.currentTime + (delay || 0);
+            var o = ctx.createOscillator();
+            var g = ctx.createGain();
+            o.type = type || 'sine';
+            o.frequency.setValueAtTime(freq, t0);
+            if (slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(1, slideTo), t0 + dur);
+            g.gain.setValueAtTime(VOLUME, t0);
+            g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+            o.connect(g);
+            g.connect(ctx.destination);
+            o.start(t0);
+            o.stop(t0 + dur + 0.02);
+        } catch (e) { /* a tone failing must never break the game */ }
+    }
+
+    function play(name) {
+        if (!enabled) return;
+        /* ensure() creates/resumes the context. It is only ever
+         * reached from game events, which only happen after the
+         * player has pressed START — a user gesture — so the
+         * browser lets the context run. Before any gesture the
+         * context stays suspended and tones simply stay silent. */
+        if (!ensure()) return;
+        var spec = SOUNDS[name];
+        if (!spec) return;
+        for (var i = 0; i < spec.length; i++) {
+            tone(spec[i][0], spec[i][1], spec[i][2], spec[i][3], spec[i][4]);
+        }
+    }
+
+    /* The speaker toggle on a game page. Shows the current state
+     * in its label; clicking flips it, saves it, and plays a
+     * little blip so you can hear that it is back on. */
+    function wireToggle() {
+        if (typeof document === 'undefined') return;
+        var btn = document.getElementById('gameSound');
+        if (!btn) return;
+        var paint = function () {
+            btn.textContent = enabled ? '\uD83D\uDD0A SOUND ON' : '\uD83D\uDD07 SOUND OFF';
+        };
+        paint();
+        btn.addEventListener('click', function () {
+            enabled = !enabled;
+            saveEnabled(enabled);
+            paint();
+            if (enabled) { ensure(); play('pop'); }
+        });
+    }
+
+    var api = {
+        play: play, ensure: ensure,
+        isEnabled: function () { return enabled; },
+        setEnabled: function (v) { enabled = !!v; saveEnabled(enabled); },
+        sounds: SOUNDS, resolveEnabled: resolveEnabled
+    };
+    /* Named shortcuts, so a game just calls mmSound.shoot(). */
+    Object.keys(SOUNDS).forEach(function (name) {
+        api[name] = function () { play(name); };
+    });
+
+    if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
+    if (typeof window !== 'undefined') {
+        enabled = loadEnabled();
+        window.mmSound = api;
+        if (typeof document !== 'undefined') {
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', wireToggle);
+            } else {
+                wireToggle();
+            }
+        }
+    }
+})();
+
+/* ============================================================
+   TUBE STACKER (V28) — a falling-block game, mutant edition.
+   Test-tube pieces tumble from the top; slide them, spin
+   them, drop them. Match 3 or more of the same colour
+   touching and they fizz away with points. The stack climbs
+   and the fall gets faster as the level rises. Game over
+   when a new piece has nowhere to land.
+
+   Canvas game, vanilla JS, no libraries. High score lives
+   only in the visitor's browser (mm_high_stacker); beat it
+   and you can save it to the Lab Leaderboard (V26).
+
+   SECURITY: all score/level text is set with textContent
+   only. There is no user text input in this game at all.
+   ============================================================ */
+(function () {
+    'use strict';
+
+    var W = 480, H = 360;
+    var COLS = 8, ROWS = 12, CELL = 30, OX = 120, OY = 0;
+    var BEST_KEY = 'mm_high_stacker';
+    var COLORS = ['#00FF66', '#FF9F1C', '#FF5C8A', '#5CB8FF'];
+
+    /* Piece shapes: lists of [x, y] cells, all one colour.
+     * Rotation turns them around their first cell. */
+    var SHAPES = [
+        [[0, 0]],
+        [[0, 0], [1, 0]],
+        [[0, 0], [1, 0], [2, 0]],
+        [[0, 0], [0, 1], [1, 1]]
+    ];
+
+    /* ---------- Pure logic (also exported for headless tests) ---------- */
+
+    function createGrid() {
+        var g = [], r, c;
+        for (r = 0; r < ROWS; r++) {
+            g.push([]);
+            for (c = 0; c < COLS; c++) g[r].push(null);
+        }
+        return g;
+    }
+
+    function pickColor(rand) {
+        return COLORS[Math.floor(rand() * COLORS.length)];
+    }
+
+    function randomPiece(rand) {
+        var shape = SHAPES[Math.floor(rand() * SHAPES.length)];
+        return {
+            cells: shape.map(function (c) { return [c[0], c[1]]; }),
+            color: pickColor(rand)
+        };
+    }
+
+    /* Would these cells fit at this position? */
+    function canPlace(grid, cells, px, py) {
+        var i, x, y;
+        for (i = 0; i < cells.length; i++) {
+            x = px + cells[i][0];
+            y = py + cells[i][1];
+            if (x < 0 || x >= COLS || y < 0 || y >= ROWS) return false;
+            if (grid[y][x] !== null) return false;
+        }
+        return true;
+    }
+
+    /* Rotate cells 90 degrees clockwise around their first cell. */
+    function rotateCells(cells) {
+        var px = cells[0][0], py = cells[0][1];
+        return cells.map(function (c) {
+            var dx = c[0] - px, dy = c[1] - py;
+            return [px - dy, py + dx];
+        });
+    }
+
+    /* Try to rotate a piece in place, nudging it sideways if it
+     * bumps the wall or the stack. Returns the new cells, or
+     * the old ones when no rotation fits. */
+    function tryRotate(grid, piece, px, py) {
+        var rot = rotateCells(piece.cells), kicks = [0, -1, 1, -2, 2], i;
+        for (i = 0; i < kicks.length; i++) {
+            if (canPlace(grid, rot, px + kicks[i], py)) {
+                return { cells: rot, x: px + kicks[i] };
+            }
+        }
+        return { cells: piece.cells, x: px };
+    }
+
+    /* How far would this piece fall before it lands? */
+    function dropDistance(grid, piece, px, py) {
+        var d = 0;
+        while (canPlace(grid, piece.cells, px, py + d + 1)) d++;
+        return d;
+    }
+
+    function lockCells(grid, piece, px, py) {
+        var i;
+        for (i = 0; i < piece.cells.length; i++) {
+            var x = px + piece.cells[i][0], y = py + piece.cells[i][1];
+            if (y >= 0 && y < ROWS && x >= 0 && x < COLS) grid[y][x] = piece.color;
+        }
+    }
+
+    /* Points for one cleared group of n tubes: 10 each, plus a
+     * 20-point bonus for every tube past the third. */
+    function scoreForGroup(n) {
+        return 10 * n + 20 * Math.max(0, n - 3);
+    }
+
+    /* Find every connected group (4-way, same colour) of 3 or
+     * more tubes. Returns a list of groups; each group is a
+     * list of [x, y] cells. */
+    function findGroups(grid) {
+        var seen = [], groups = [], r, c, x, y, color, stack, g, cell;
+        for (r = 0; r < ROWS; r++) {
+            seen.push([]);
+            for (c = 0; c < COLS; c++) seen[r].push(false);
+        }
+        for (r = 0; r < ROWS; r++) {
+            for (c = 0; c < COLS; c++) {
+                if (grid[r][c] === null || seen[r][c]) continue;
+                color = grid[r][c];
+                g = [];
+                stack = [[c, r]];
+                seen[r][c] = true;
+                while (stack.length) {
+                    cell = stack.pop();
+                    x = cell[0]; y = cell[1];
+                    g.push([x, y]);
+                    [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (d) {
+                        var nx = x + d[0], ny = y + d[1];
+                        if (nx < 0 || nx >= COLS || ny < 0 || ny >= ROWS) return;
+                        if (seen[ny][nx] || grid[ny][nx] !== color) return;
+                        seen[ny][nx] = true;
+                        stack.push([nx, ny]);
+                    });
+                }
+                if (g.length >= 3) groups.push(g);
+            }
+        }
+        return groups;
+    }
+
+    /* Let every tube fall as far as it can in its own column. */
+    function applyGravity(grid) {
+        var c, r, write, col = [];
+        for (c = 0; c < COLS; c++) {
+            col = [];
+            for (r = ROWS - 1; r >= 0; r--) {
+                if (grid[r][c] !== null) col.push(grid[r][c]);
+            }
+            write = ROWS - 1;
+            for (r = 0; r < col.length; r++) {
+                grid[write][c] = col[r];
+                write--;
+            }
+            for (; write >= 0; write--) grid[write][c] = null;
+        }
+    }
+
+    /* One clear pass: find groups, remove them, let the rest
+     * fall. Returns {cleared, points} or null when nothing
+     * matches. The caller applies the chain multiplier. */
+    function clearStep(grid) {
+        var groups = findGroups(grid), i, j, cleared = 0, points = 0;
+        if (!groups.length) return null;
+        for (i = 0; i < groups.length; i++) {
+            for (j = 0; j < groups[i].length; j++) {
+                grid[groups[i][j][1]][groups[i][j][0]] = null;
+                cleared++;
+            }
+            points += scoreForGroup(groups[i].length);
+        }
+        applyGravity(grid);
+        return { cleared: cleared, points: points };
+    }
+
+    /* Clear until nothing matches any more. Chains pay double,
+     * triple, and so on — a cascade after the first clear is
+     * worth more than the clear that caused it. */
+    function resolveClears(grid) {
+        var step, chain = 1, total = 0, cleared = 0, chains = 0;
+        for (;;) {
+            step = clearStep(grid);
+            if (!step) break;
+            total += step.points * chain;
+            cleared += step.cleared;
+            chains++;
+            chain++;
+        }
+        return { cleared: cleared, points: total, chains: chains };
+    }
+
+    /* Fall speed for a level: quicker every level, never
+     * faster than one step every 140ms. */
+    function levelInterval(level) {
+        return Math.max(140, 700 - (level - 1) * 60);
+    }
+
+    /* ---------- Drawing ---------- */
+
+    function drawCell(ctx, gx, gy, color, falling) {
+        var px = OX + gx * CELL, py = OY + gy * CELL;
+        ctx.fillStyle = color;
+        ctx.fillRect(px + 2, py + 2, CELL - 4, CELL - 4);
+        ctx.fillStyle = 'rgba(0,0,0,0.25)';
+        ctx.fillRect(px + 2, py + CELL - 10, CELL - 4, 8);
+        ctx.strokeStyle = falling ? '#fff' : 'rgba(255,255,255,0.45)';
+        ctx.lineWidth = falling ? 2 : 1;
+        ctx.strokeRect(px + 2.5, py + 2.5, CELL - 5, CELL - 5);
+        /* A tiny face on every tube */
+        ctx.fillStyle = '#fff';
+        ctx.beginPath(); ctx.arc(px + 11, py + 12, 2.6, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(px + 19, py + 12, 2.6, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#000';
+        ctx.beginPath(); ctx.arc(px + 11, py + 12, 1.2, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(px + 19, py + 12, 1.2, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#000';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(px + 15, py + 17, 4, 0.15 * Math.PI, 0.85 * Math.PI);
+        ctx.stroke();
+    }
+
+    /* ---------- Game wiring (browser only) ---------- */
+
+    function loadBest() {
+        try { return parseInt(window.localStorage.getItem(BEST_KEY), 10) || 0; } catch (e) { return 0; }
+    }
+    function saveBest(v) {
+        try { window.localStorage.setItem(BEST_KEY, String(v)); } catch (e) {}
+    }
+
+    var api = {
+        createGrid: createGrid, randomPiece: randomPiece,
+        canPlace: canPlace, rotateCells: rotateCells,
+        tryRotate: tryRotate, dropDistance: dropDistance,
+        lockCells: lockCells, scoreForGroup: scoreForGroup,
+        findGroups: findGroups, applyGravity: applyGravity,
+        clearStep: clearStep, resolveClears: resolveClears,
+        levelInterval: levelInterval,
+        COLS: COLS, ROWS: ROWS, CELL: CELL, COLORS: COLORS,
+        SHAPES: SHAPES, BEST_KEY: BEST_KEY, W: W, H: H
+    };
+    if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
+    if (typeof document === 'undefined') return;
+
+    document.addEventListener('DOMContentLoaded', function () {
+        var cv = document.getElementById('gameCanvas');
+        if (!cv) return;
+        var ctx = cv.getContext('2d');
+        if (typeof window !== 'undefined' && typeof window.mmFitCanvas === 'function') {
+            window.mmFitCanvas(cv, ctx, W, H);
+        }
+        var scoreEl = document.getElementById('gameScore');
+        var levelEl = document.getElementById('gameLevel');
+        var bestEl = document.getElementById('gameBest');
+        var overEl = document.getElementById('gameOver');
+        var startBtn = document.getElementById('gameStart');
+        var pauseBtn = document.getElementById('gamePause');
+        var restartBtn = document.getElementById('gameRestart');
+
+        var state, keys = {}, raf = null, lastTs = 0;
+        var best = loadBest();
+        function sfx(name) { if (typeof window !== 'undefined' && window.mmSound) window.mmSound[name](); }
+
+        function setText(el, v) { if (el) el.textContent = String(v); }
+        function refreshBar() {
+            setText(scoreEl, 'SCORE: ' + state.score);
+            setText(levelEl, 'LEVEL: ' + state.level);
+            setText(bestEl, 'BEST: ' + Math.max(best, state.score));
+        }
+
+        function spawnNext() {
+            state.piece = state.next;
+            state.next = randomPiece(Math.random);
+            state.px = 3;
+            state.py = 0;
+            if (!canPlace(state.grid, state.piece.cells, state.px, state.py)) {
+                endGame('GAME OVER! The stack reached the top of the lab.');
+            }
+        }
+
+        function lockPiece() {
+            lockCells(state.grid, state.piece, state.px, state.py);
+            state.locked++;
+            var res = resolveClears(state.grid);
+            if (res.cleared > 0) {
+                state.score += res.points;
+                sfx('pop');
+                if (res.chains > 1) sfx('wave');
+            }
+            if (state.locked % 10 === 0) {
+                state.level++;
+                sfx('wave');
+            }
+            state.acc = 0;
+            if (!state.over) spawnNext();
+            refreshBar();
+        }
+
+        function reset() {
+            state = {
+                score: 0, level: 1, locked: 0, over: false,
+                started: false, paused: false, acc: 0,
+                grid: createGrid(),
+                piece: null, next: randomPiece(Math.random),
+                px: 3, py: 0
+            };
+            spawnNext();
+            if (overEl) overEl.textContent = '';
+            refreshBar();
+        }
+
+        function endGame(msg) {
+            state.over = true;
+            sfx('lose');
+            if (window.mmScores) window.mmScores.offer('stacker', state.score, state.score > best);
+            if (state.score > best) { best = state.score; saveBest(best); }
+            if (overEl) overEl.textContent = msg + '  Final score: ' + state.score + (state.score >= best && state.score > 0 ? ' — NEW BEST!' : '');
+            refreshBar();
+            if (startBtn) startBtn.disabled = false;
+            if (pauseBtn) { pauseBtn.disabled = true; pauseBtn.textContent = 'PAUSE'; }
+            cancelAnimationFrame(raf); raf = null;
+        }
+
+        function tryMove(dx) {
+            if (!state.piece || state.over || state.paused) return;
+            if (canPlace(state.grid, state.piece.cells, state.px + dx, state.py)) state.px += dx;
+        }
+
+        function rotate() {
+            if (!state.piece || state.over || state.paused) return;
+            var r = tryRotate(state.grid, state.piece, state.px, state.py);
+            state.piece.cells = r.cells;
+            state.px = r.x;
+            sfx('flip');
+        }
+
+        function hardDrop() {
+            if (!state.piece || state.over || state.paused) return;
+            var d = dropDistance(state.grid, state.piece, state.px, state.py);
+            state.py += d;
+            state.score += d;
+            sfx('shoot');
+            lockPiece();
+        }
+
+        function update(dt) {
+            if (state.over || !state.piece) return;
+            var interval = keys.down ? 0.05 : levelInterval(state.level) / 1000;
+            state.acc += dt;
+            while (state.acc >= interval) {
+                state.acc -= interval;
+                if (canPlace(state.grid, state.piece.cells, state.px, state.py + 1)) {
+                    state.py++;
+                } else {
+                    lockPiece();
+                    return;
+                }
+            }
+        }
+
+        function draw() {
+            var r, c;
+            ctx.clearRect(0, 0, W, H);
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0, 0, W, H);
+            /* Grid panel */
+            ctx.strokeStyle = '#00FF66';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(OX - 6.5, OY - 0.5, COLS * CELL + 13, ROWS * CELL + 1);
+            ctx.strokeStyle = 'rgba(0,255,102,0.08)';
+            ctx.lineWidth = 1;
+            for (c = 1; c < COLS; c++) {
+                ctx.beginPath(); ctx.moveTo(OX + c * CELL, OY); ctx.lineTo(OX + c * CELL, OY + ROWS * CELL); ctx.stroke();
+            }
+            for (r = 1; r < ROWS; r++) {
+                ctx.beginPath(); ctx.moveTo(OX, OY + r * CELL); ctx.lineTo(OX + COLS * CELL, OY + r * CELL); ctx.stroke();
+            }
+            /* Locked tubes */
+            for (r = 0; r < ROWS; r++) {
+                for (c = 0; c < COLS; c++) {
+                    if (state.grid[r][c] !== null) drawCell(ctx, c, r, state.grid[r][c], false);
+                }
+            }
+            /* Falling piece */
+            if (state.piece) {
+                for (var i = 0; i < state.piece.cells.length; i++) {
+                    drawCell(ctx, state.px + state.piece.cells[i][0], state.py + state.piece.cells[i][1], state.piece.color, true);
+                }
+            }
+            /* Next piece preview, off to the right */
+            ctx.fillStyle = '#00FF66';
+            ctx.font = 'bold 14px monospace';
+            ctx.textAlign = 'left';
+            ctx.fillText('NEXT', 398, 24);
+            if (state.next) {
+                for (var j = 0; j < state.next.cells.length; j++) {
+                    var nx = 398 + state.next.cells[j][0] * 24, ny = 34 + state.next.cells[j][1] * 24;
+                    ctx.fillStyle = state.next.color;
+                    ctx.fillRect(nx, ny, 20, 20);
+                    ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+                    ctx.lineWidth = 1;
+                    ctx.strokeRect(nx + 0.5, ny + 0.5, 19, 19);
+                }
+            }
+            ctx.fillStyle = '#00FF66';
+            ctx.font = '12px monospace';
+            ctx.fillText('Match 3+', 398, 130);
+            ctx.fillText('of a colour', 398, 148);
+            ctx.fillText('to fizz them', 398, 166);
+            ctx.fillText('away!', 398, 184);
+            if (!state.started) {
+                ctx.fillStyle = '#00FF66';
+                ctx.font = 'bold 20px monospace';
+                ctx.textAlign = 'center';
+                ctx.fillText('TUBE STACKER', W / 2, H / 2 - 40);
+                ctx.font = '14px monospace';
+                ctx.fillText('Press START — stack the tubes, match the colours!', W / 2, H / 2 - 14);
+                ctx.fillText('Three or more touching tubes of a colour fizz away.', W / 2, H / 2 + 8);
+            }
+        }
+
+        function loop(ts) {
+            if (state.over) return;
+            var dt = Math.min(0.05, (ts - lastTs) / 1000 || 0.016);
+            lastTs = ts;
+            if (!state.paused) {
+                if (state.started) update(dt);
+            }
+            draw();
+            raf = requestAnimationFrame(loop);
+        }
+
+        function start() {
+            reset();
+            state.started = true;
+            state.paused = false;
+            if (window.mmSound) window.mmSound.ensure();
+            if (startBtn) startBtn.disabled = true;
+            if (pauseBtn) { pauseBtn.disabled = false; pauseBtn.textContent = 'PAUSE'; }
+            lastTs = performance.now();
+            cancelAnimationFrame(raf);
+            raf = requestAnimationFrame(loop);
+        }
+
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') { tryMove(-1); e.preventDefault(); }
+            else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') { tryMove(1); e.preventDefault(); }
+            else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') { keys.down = true; e.preventDefault(); }
+            else if ((e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') && !e.repeat) { rotate(); e.preventDefault(); }
+            else if (e.key === ' ' && state && state.started && !state.over && !e.repeat) { hardDrop(); e.preventDefault(); }
+        });
+        document.addEventListener('keyup', function (e) {
+            if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') keys.down = false;
+        });
+
+        /* On-screen touch buttons */
+        function hold(el, fn) {
+            if (!el) return;
+            var on = function (e) { e.preventDefault(); fn(true); };
+            var off = function (e) { e.preventDefault(); fn(false); };
+            el.addEventListener('touchstart', on, { passive: false });
+            el.addEventListener('touchend', off);
+            el.addEventListener('mousedown', on);
+            el.addEventListener('mouseup', off);
+            el.addEventListener('mouseleave', off);
+        }
+        function tap(el, fn) {
+            if (!el) return;
+            el.addEventListener('click', function (e) { e.preventDefault(); fn(); });
+        }
+        hold(document.getElementById('touchLeft'), function (v) { if (v) tryMove(-1); });
+        hold(document.getElementById('touchRight'), function (v) { if (v) tryMove(1); });
+        hold(document.getElementById('touchDown'), function (v) { keys.down = v; });
+        tap(document.getElementById('touchRotate'), rotate);
+        tap(document.getElementById('touchDrop'), hardDrop);
+
+        if (startBtn) startBtn.addEventListener('click', start);
+        if (restartBtn) restartBtn.addEventListener('click', start);
+        if (pauseBtn) pauseBtn.addEventListener('click', function () {
+            if (!state || !state.started || state.over) return;
+            state.paused = !state.paused;
+            pauseBtn.textContent = state.paused ? 'RESUME' : 'PAUSE';
+        });
+
+        reset();
+        state.started = false;
+        draw();
+    });
+})();
+
+</script>
+</body>
+</html>

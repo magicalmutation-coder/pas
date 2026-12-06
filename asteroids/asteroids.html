@@ -1,0 +1,1504 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mutant Asteroids</title>
+<link rel="stylesheet" href="/assets/theme.css">
+<style>
+/* ===== css/v24.css (V31 consolidated) ===== */
+/* ============================================================
+   V24 — DEFENDER + DELUXE GALAGA + MEMORY-MATCH + MUTANT LAB
+   + arcade sound. Three new arcade games, one invention
+   machine, and the speaker toggle. Green-on-black, same as
+   the rest of the site.
+   ============================================================ */
+
+/* --- Memory-match grid: 4x4 face-down tubes --- */
+.mm-memory-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+    max-width: 460px;
+    margin: 14px auto 0;
+}
+.mm-memory-card {
+    position: relative;
+    height: 120px;
+    padding: 0;
+    border: 2px solid var(--accent, #00FF66);
+    border-radius: 0 0 22px 22px;
+    background: linear-gradient(#001a08, #000);
+    overflow: hidden;
+    cursor: pointer;
+    box-shadow: inset 0 0 12px rgba(0, 255, 102, 0.2);
+    font-family: monospace;
+}
+.mm-memory-card::after {
+    /* The potion at the bottom of the tube */
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 26px;
+    background: rgba(0, 255, 102, 0.18);
+    border-top: 1px solid rgba(0, 255, 102, 0.5);
+    z-index: 1;
+}
+.mm-memory-mutant {
+    position: absolute;
+    left: 50%;
+    bottom: 6px;
+    width: 76px;
+    height: 76px;
+    margin-left: -38px;
+    transform: translateY(105px);
+    transition: transform 0.28s cubic-bezier(0.2, 1.3, 0.4, 1);
+    z-index: 2;
+    filter: drop-shadow(0 0 8px rgba(0, 255, 102, 0.45));
+}
+.mm-memory-mutant svg {
+    width: 76px;
+    height: 76px;
+}
+.mm-memory-card.flipped .mm-memory-mutant,
+.mm-memory-card.matched .mm-memory-mutant {
+    transform: translateY(0);
+}
+.mm-memory-cover {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 2.2em;
+    font-weight: bold;
+    color: var(--text, #00FF66);
+    text-shadow: 0 0 10px rgba(0, 255, 102, 0.6);
+    z-index: 3;
+    transition: opacity 0.2s ease;
+}
+.mm-memory-card.flipped .mm-memory-cover,
+.mm-memory-card.matched .mm-memory-cover {
+    opacity: 0;
+}
+.mm-memory-card.matched {
+    border-color: #FFD23F;
+    box-shadow: inset 0 0 12px rgba(255, 210, 63, 0.35), 0 0 10px rgba(255, 210, 63, 0.35);
+}
+.mm-memory-card:focus-visible {
+    outline: 3px solid #FFD23F;
+    outline-offset: 2px;
+}
+
+/* --- Defender touch pad: four directions + fire --- */
+.mm-touch-defender {
+    flex-wrap: wrap;
+    max-width: 340px;
+    margin-left: auto;
+    margin-right: auto;
+}
+.mm-touch-defender .term-btn {
+    flex: 1 1 28%;
+}
+
+/* --- Mutant Lab generator --- */
+.mm-lab-machine {
+    max-width: 460px;
+    margin: 16px auto 0;
+    padding: 18px 14px;
+    border: 2px solid var(--accent, #00FF66);
+    background: #001a08;
+    box-shadow: 0 0 14px rgba(0, 255, 102, 0.3);
+    text-align: center;
+}
+.mm-lab-machine canvas {
+    display: block;
+    margin: 0 auto;
+    background: #000;
+    border: 2px solid var(--accent, #00FF66);
+    box-shadow: 0 0 14px rgba(0, 255, 102, 0.3);
+}
+.mm-lab-machine h2 {
+    margin: 14px 0 4px;
+    color: var(--text, #00FF66);
+    font-family: monospace;
+    letter-spacing: 1px;
+}
+.mm-lab-machine p {
+    line-height: 1.6;
+}
+.mm-lab-stats {
+    font-size: 0.85em;
+    opacity: 0.85;
+}
+
+/* --- Sound toggle: muted state reads clearly --- */
+#gameSound {
+    min-width: 132px;
+}
+
+@media (max-width: 600px) {
+    .mm-memory-card { height: 96px; }
+    .mm-memory-mutant, .mm-memory-mutant svg { width: 60px; height: 60px; }
+    .mm-memory-mutant { margin-left: -30px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mm-memory-mutant, .mm-memory-cover { transition: none; }
+}
+
+/* ===== css/v26.css (V31 consolidated) ===== */
+/* ============================================================
+   V26 — LAB LEADERBOARD (high scores for the whole arcade).
+   Test-tube charts: each score is a tube filling up with
+   green liquid, the champion's tube gets a mutant face on
+   top, and the average is a gold tube at the end of the row.
+   Green-on-black, same as the rest of the site. The fills
+   sit at their final height from the server; js/highscores.js
+   only animates them rising on load.
+   ============================================================ */
+
+/* --- The save box on a game-over screen --- */
+.mm-hs-save {
+    max-width: 560px;
+    margin: 14px auto 0;
+    padding: 14px 16px;
+    border: 2px solid var(--accent, #00FF66);
+    border-radius: 10px;
+    background: #001a08;
+    box-shadow: 0 0 14px rgba(0, 255, 102, 0.3);
+    text-align: center;
+}
+.mm-hs-save-title {
+    font-size: 1.1em;
+    font-weight: bold;
+    margin: 0 0 6px;
+}
+.mm-hs-save form {
+    margin: 10px 0 4px;
+}
+.mm-hs-save label {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 0.95em;
+}
+.mm-hs-save input[type="text"] {
+    display: block;
+    width: 120px;
+    margin: 0 auto 10px;
+    padding: 8px 10px;
+    text-align: center;
+    font-family: monospace;
+    font-size: 1.3em;
+    letter-spacing: 6px;
+    text-transform: uppercase;
+    color: var(--text, #00FF66);
+    background: #000;
+    border: 2px solid var(--accent, #00FF66);
+    border-radius: 6px;
+}
+.mm-hs-save input[type="text"]:focus {
+    outline: 3px solid #FFD23F;
+    outline-offset: 2px;
+}
+.mm-hs-save .term-btn {
+    font-size: 1.05em;
+    padding: 10px 20px;
+}
+
+/* --- Notices and empty states --- */
+.mm-hs-notice {
+    max-width: 760px;
+    margin: 14px auto;
+    padding: 12px 16px;
+    border: 2px solid #00FF66;
+    border-radius: 10px;
+    background: #001a08;
+    box-shadow: 0 0 14px rgba(0, 255, 102, 0.3);
+    text-align: center;
+    font-weight: bold;
+}
+.mm-hs-empty {
+    text-align: center;
+    font-size: 1.05em;
+    padding: 10px 0;
+}
+.mm-hs-stats {
+    text-align: center;
+    line-height: 1.9;
+}
+
+/* --- The tube charts --- */
+.mm-hs-chart {
+    max-width: 860px;
+    margin: 18px auto 6px;
+}
+.mm-hs-chart {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 8px;
+}
+.mm-hs-col {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+}
+.mm-hs-champ {
+    width: 44px;
+    height: 44px;
+    margin-bottom: 2px;
+    filter: drop-shadow(0 0 8px rgba(0, 255, 102, 0.5));
+}
+.mm-hs-avg-star {
+    height: 44px;
+    line-height: 44px;
+    font-size: 1.8em;
+    color: #FFD23F;
+    text-shadow: 0 0 10px rgba(255, 210, 63, 0.6);
+}
+.mm-hs-tube {
+    position: relative;
+    width: 100%;
+    max-width: 64px;
+    height: 150px;
+    border: 2px solid var(--accent, #00FF66);
+    border-bottom-width: 3px;
+    border-radius: 0 0 22px 22px;
+    background: linear-gradient(#001a08, #000);
+    box-shadow: inset 0 0 12px rgba(0, 255, 102, 0.2);
+    overflow: hidden;
+}
+.mm-hs-fill {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: var(--h, 4%);
+    background: linear-gradient(rgba(0, 255, 102, 0.85), rgba(0, 255, 102, 0.45));
+    border-top: 1px solid rgba(0, 255, 102, 0.9);
+    transition: height 0.9s ease;
+}
+.mm-hs-avg-tube {
+    border-color: #FFD23F;
+    box-shadow: inset 0 0 12px rgba(255, 210, 63, 0.25);
+}
+.mm-hs-avg-tube .mm-hs-fill {
+    background: linear-gradient(rgba(255, 210, 63, 0.9), rgba(255, 210, 63, 0.5));
+    border-top-color: rgba(255, 210, 63, 0.95);
+}
+.mm-hs-champ-col .mm-hs-tube {
+    border-color: #FFD23F;
+    box-shadow: inset 0 0 12px rgba(255, 210, 63, 0.25), 0 0 10px rgba(255, 210, 63, 0.35);
+}
+.mm-hs-lab {
+    margin-top: 6px;
+    font-size: 0.8em;
+    line-height: 1.4;
+    text-align: center;
+    word-break: break-word;
+}
+.mm-hs-overview .mm-hs-tube {
+    height: 120px;
+}
+
+/* --- The top-10 table --- */
+.mm-hs-table {
+    width: 100%;
+    max-width: 640px;
+    margin: 16px auto 4px;
+    border-collapse: collapse;
+    font-family: monospace;
+}
+.mm-hs-table th,
+.mm-hs-table td {
+    padding: 6px 10px;
+    border-bottom: 1px solid rgba(0, 255, 102, 0.3);
+    text-align: left;
+}
+.mm-hs-table th {
+    color: var(--text, #00FF66);
+    letter-spacing: 1px;
+    border-bottom-width: 2px;
+}
+.mm-hs-table tr.mm-hs-first td {
+    color: #FFD23F;
+    font-weight: bold;
+}
+
+/* --- Lobby: the lab best under each game's own best --- */
+.mm-lab-best {
+    display: block;
+    margin-top: 6px;
+    font-size: 0.85em;
+    opacity: 0.9;
+}
+
+@media (max-width: 600px) {
+    .mm-hs-tube { height: 110px; }
+    .mm-hs-overview .mm-hs-tube { height: 90px; }
+    .mm-hs-champ { width: 34px; height: 34px; }
+    .mm-hs-avg-star { height: 34px; line-height: 34px; font-size: 1.4em; }
+    .mm-hs-lab { font-size: 0.7em; }
+    .mm-hs-chart { gap: 4px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mm-hs-fill { transition: none; }
+}
+
+/* ============================================================
+   V19 — SCALABLE ARCADE.
+   The game windows grow with the screen instead of stopping
+   at their fixed size. The page column on game pages widens
+   (but stays clear of the fixed side rails), the stage grows
+   with it, and the canvas is backed at display size x DPR
+   (js/mm-scale.js) so it stays crisp instead of going soft.
+   Game logic still plays in its fixed virtual resolution —
+   only the rendering scales, so speeds, sizes, scoring and
+   difficulty are exactly as before. Below 1280px nothing
+   changes: phones and small laptops play exactly as before.
+   ============================================================ */
+
+/* --- Wider page + stage on big screens only --- */
+@media (min-width: 1280px) {
+    /* Page: up to 1240px, but always 220px narrower than the
+       viewport so the fixed side rails (92px a side, 6px in)
+       never sit on top of the game. At a 1280px viewport that
+       is a 1060px page; at 1600px and up it is the full 1240px. */
+    .mm-page.mm-page-wide {
+        max-width: min(1240px, calc(100vw - 220px));
+    }
+
+    /* Stage + canvas: fill the widened page, up to 1160px of
+       game. The old 480/720px caps in v16/v18 are overridden
+       here; aspect ratio is kept by height:auto on the canvas. */
+    .mm-page-wide .mm-game-stage {
+        max-width: 1160px;
+    }
+    .mm-page-wide .mm-game-stage canvas {
+        max-width: none;
+    }
+
+    /* Snake is square: cap it lower so it doesn't grow into a
+       1160px-tall tower — 780px is still over twice its old size. */
+    .mm-page-wide .mm-game-stage-square {
+        max-width: 780px;
+    }
+
+    /* Whack-a-Mutant: bigger tubes, bigger mutants, same 3x3
+       grid, same pop timing and scoring. */
+    .mm-page-wide .mm-whack-grid {
+        max-width: 900px;
+        gap: 16px;
+    }
+    .mm-page-wide .mm-whack-tube {
+        height: 250px;
+    }
+    .mm-page-wide .mm-whack-tube::after {
+        /* The potion at the bottom of the tube */
+        height: 48px;
+    }
+    .mm-page-wide .mm-whack-mutant,
+    .mm-page-wide .mm-whack-mutant svg {
+        width: 168px;
+        height: 168px;
+    }
+    .mm-page-wide .mm-whack-mutant {
+        margin-left: -84px;
+        /* Hidden: 168px mutant + 8px from the bottom of a
+           250px tube needs 200px down to clear the rim. */
+        transform: translateY(200px);
+    }
+    .mm-page-wide .mm-whack-points {
+        font-size: 1.5em;
+    }
+    .mm-page-wide .mm-whack-tube.whacked .mm-whack-mutant {
+        animation: mm-whack-squash-big 0.25s ease-in;
+    }
+}
+
+@keyframes mm-whack-squash-big {
+    0%   { transform: translateY(0) scale(1); }
+    50%  { transform: translateY(0) scale(1.25, 0.7); }
+    100% { transform: translateY(200px) scale(1); }
+}
+
+/* --- Full screen (any viewport) ---
+   The whole game page goes full screen, so the score bar stays
+   visible; the title and mutant row hide to give the game room.
+   The canvas is capped by height too, so a wide-but-short
+   screen gets a game that fits instead of one that scrolls. */
+.mm-page-wide:fullscreen {
+    max-width: none;
+    width: 100%;
+    height: 100%;
+    overflow-y: auto;
+    background: #000;
+    padding: 16px;
+}
+.mm-page-wide:fullscreen h1,
+.mm-page-wide:fullscreen .mm-tube-row {
+    display: none;
+}
+.mm-page-wide:fullscreen .mm-game-stage {
+    max-width: none;
+}
+.mm-page-wide:fullscreen .mm-game-stage canvas {
+    max-width: 100%;
+    max-height: calc(100vh - 170px);
+}
+.mm-page-wide:fullscreen .mm-whack-grid {
+    max-width: 1100px;
+}
+
+/* The dashboard pane is its own viewport; give the stage room without
+   letting a fullscreen game push the layout. */
+body{margin:0;overflow:hidden}
+.mm-page{max-width:none;margin:0;padding:8px}
+canvas{max-width:100%}
+</style>
+</head>
+<body>
+<div class="mm-page mm-page-wide" id="gamePage">
+    <h1>&#9732; MUTANT ASTEROIDS &#9732;</h1>
+
+    
+
+    <div class="mm-game-bar">
+        <span id="gameScore">SCORE: 0</span>
+        <span id="gameLives">LIVES: 3</span>
+        <span id="gameWave">WAVE: 1</span>
+        <span id="gameBest">BEST: 0</span>
+    </div>
+
+    <div class="mm-game-stage">
+        <canvas id="gameCanvas" width="480" height="360"></canvas>
+        <div class="mm-game-buttons">
+            <button type="button" id="gameStart" class="term-btn">START</button>
+            <button type="button" id="gamePause" class="term-btn" disabled>PAUSE</button>
+            <button type="button" id="gameRestart" class="term-btn">PLAY AGAIN</button>
+            <button type="button" id="gameFullscreen" class="term-btn">FULL SCREEN</button>
+            <button type="button" id="gameSound" class="term-btn">&#128266; SOUND ON</button>
+        </div>
+        <div class="mm-touch">
+            <button type="button" id="touchLeft" class="term-btn">&#9664; TURN</button>
+            <button type="button" id="touchThrust" class="term-btn">THRUST</button>
+            <button type="button" id="touchFire" class="term-btn mm-touch-fire">FIRE</button>
+            <button type="button" id="touchRight" class="term-btn">TURN &#9654;</button>
+        </div>
+        <div class="mm-game-over" id="gameOver" role="status" aria-live="polite"></div>
+        <div id="mmScoreSave" data-hs-csrf="" data-hs-game="asteroids" data-hs-top="" data-hs-initials=""></div>
+    </div>
+
+    <p class="mm-controls">Rotate: <strong>&#8592; &#8594;</strong> or <strong>A / D</strong>. Thrust: <strong>&#8593;</strong> or <strong>W</strong>. Fire: <strong>Space</strong>. Or use the buttons above. Big mutants split into two medium ones when shot, mediums split into two small ones — small ones are worth 100 points. Your ship drifts, so mind your momentum. Don't let one bump you. Every 30–50 seconds a little mutant saucer drifts across and shoots back — blast it for a 100, 200 or 300 point bonus, and don't ram it.</p>
+
+    <p style="text-align:center;"><a class="term-btn" href="/pages/games.php">&#8592; BACK TO THE ARCADE</a></p>
+</div>
+<script>
+/* The site posted scores to /pages/highscores.php, which does not exist here and
+   would navigate the pane away. Keep the API the games call, store the best score
+   locally, and never leave the page. */
+window.mmScores = {
+  offer: function (game, result, isNewBest) {
+    try {
+      var key = 'mm-best-' + game, best = Number(localStorage.getItem(key) || 0);
+      var score = result && (result.score != null ? result.score : result.points);
+      if (score != null && Number(score) > best) localStorage.setItem(key, String(score));
+    } catch (e) {}
+  }
+};
+</script>
+<script>
+/* mm-scale.js */
+/* ============================================================
+   MM-SCALE (V19) — shared scaling helper for the Mutant Arcade.
+   The games still play in their fixed virtual resolution
+   (Invaders 720x480, Pong 480x320, Snake 360x360, Breakout /
+   Asteroids / Missile Command 480x360) — only the rendering
+   scales. Each game calls window.mmFitCanvas(canvas, ctx, W, H)
+   once after getting its context; the helper backs the canvas
+   at display size x devicePixelRatio (capped at 2x, so a retina
+   phone doesn't allocate a silly buffer) and sets the context
+   transform so all existing drawing code keeps working in game
+   units, crisp at any size. It re-fits whenever the canvas is
+   resized, so dragging the browser window wider grows the game
+   live. Pointer positions are mapped with getBoundingClientRect
+   (mmToGame), which is exact at any display size — the games'
+   paddle/crosshair/blast code already did this, and it is the
+   same formula tested here.
+
+   This file also wires the FULL SCREEN button on game pages
+   (button #gameFullscreen, page #gamePage).
+
+   SECURITY: no user text input, no innerHTML, no eval — this
+   file only sizes a canvas and toggles full screen.
+   ============================================================ */
+(function () {
+    'use strict';
+
+    var MAX_DPR = 2;
+
+    /* Pure: backing-store size + render scale for a canvas shown
+     * at cssW CSS px, playing in W x H game units, on a screen
+     * with devicePixelRatio dpr. The scale is uniform (the
+     * backing height is derived from the backing width) so
+     * nothing stretches; a zero/unknown display width falls
+     * back to the virtual size. */
+    function scaleFor(cssW, W, H, dpr) {
+        var d = dpr || 1;
+        if (d < 1) d = 1;
+        if (d > MAX_DPR) d = MAX_DPR;
+        var cw = cssW > 0 ? cssW : W;
+        var bw = Math.max(1, Math.round(cw * d));
+        var bh = Math.max(1, Math.round(bw * H / W));
+        return { backingW: bw, backingH: bh, scale: bw / W, dpr: d };
+    }
+
+    /* Pure: map a pointer position (client coords) to game units
+     * using the canvas's on-screen box. A click at the centre of
+     * a canvas displayed twice as wide still lands dead centre
+     * in game units. */
+    function toGame(clientX, clientY, rect, W, H) {
+        return {
+            x: (clientX - rect.left) * (W / rect.width),
+            y: (clientY - rect.top) * (H / rect.height)
+        };
+    }
+
+    /* Back the canvas at (display size x DPR) and set the context
+     * transform so drawing code keeps working in game units.
+     * Only touches the canvas when something changed — assigning
+     * canvas.width clears the drawing, so we never do it twice
+     * for the same size. */
+    function fitCanvas(cv, ctx, W, H) {
+        if (!cv || !ctx) return null;
+        var cssW = cv.clientWidth || W;
+        var dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
+        var s = scaleFor(cssW, W, H, dpr);
+        if (cv.width !== s.backingW || cv.height !== s.backingH) {
+            cv.width = s.backingW;
+            cv.height = s.backingH;
+        }
+        ctx.setTransform(s.scale, 0, 0, s.scale, 0, 0);
+        return s;
+    }
+
+    /* Fit once, then keep fitting on resize. Wired once per
+     * canvas; ResizeObserver catches layout changes too, and
+     * the window resize listener covers browsers without it. */
+    function wireCanvas(cv, ctx, W, H) {
+        if (!cv || !ctx) return;
+        if (cv._mmScaled) return;
+        cv._mmScaled = true;
+        var refit = function () { fitCanvas(cv, ctx, W, H); };
+        fitCanvas(cv, ctx, W, H);
+        if (typeof window !== 'undefined') {
+            window.addEventListener('resize', refit);
+            if (typeof window.ResizeObserver === 'function') {
+                try {
+                    var ro = new window.ResizeObserver(refit);
+                    ro.observe(cv);
+                } catch (e) { /* resize listener covers it */ }
+            }
+        }
+    }
+
+    /* The FULL SCREEN button on game pages. Full screen goes on
+     * the whole page (#gamePage) so the score bar stays visible;
+     * CSS in v19.css hides the title and mutant row while it
+     * lasts. If the browser has no full-screen API, the button
+     * simply does nothing and the game still plays windowed. */
+    function wireFullscreen() {
+        if (typeof document === 'undefined') return;
+        var btn = document.getElementById('gameFullscreen');
+        var page = document.getElementById('gamePage');
+        if (!btn || !page) return;
+        btn.addEventListener('click', function () {
+            try {
+                if (document.fullscreenElement) {
+                    if (document.exitFullscreen) document.exitFullscreen();
+                } else if (page.requestFullscreen) {
+                    var p = page.requestFullscreen();
+                    if (p && typeof p.catch === 'function') p.catch(function () {});
+                }
+            } catch (e) { /* no full screen here — play windowed */ }
+        });
+        document.addEventListener('fullscreenchange', function () {
+            btn.textContent = document.fullscreenElement ? 'EXIT FULL SCREEN' : 'FULL SCREEN';
+        });
+    }
+
+    var api = {
+        scaleFor: scaleFor, toGame: toGame,
+        fitCanvas: fitCanvas, wireCanvas: wireCanvas, MAX_DPR: MAX_DPR
+    };
+    if (typeof module !== 'undefined' && module.exports) { module.exports = api; }
+    if (typeof window !== 'undefined') {
+        window.mmScaleFor = scaleFor;
+        window.mmToGame = toGame;
+        window.mmFitCanvas = function (cv, ctx, W, H) { wireCanvas(cv, ctx, W, H); };
+        if (typeof document !== 'undefined') {
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', wireFullscreen);
+            } else {
+                wireFullscreen();
+            }
+        }
+    }
+})();
+
+/* mm-sound.js */
+/* ============================================================
+   MM-SOUND (V24) — shared sound helper for the Mutant Arcade.
+   WebAudio tones generated in code: no audio files, no CDN,
+   no downloads. One small helper every game calls with a
+   one-liner (window.mmSound && window.mmSound.shoot();), so
+   if this file ever fails to load the games still play —
+   silently. Sound never starts before the player interacts:
+   the AudioContext is created lazily on the first START click
+   or toggle press. A speaker toggle button (#gameSound) on
+   every game page turns it off and on; the choice is saved in
+   localStorage (mm_sound, default ON, quiet volume).
+
+   SECURITY: no user text input, no innerHTML, no eval — this
+   file only plays tones and flips a button label.
+   ============================================================ */
+(function () {
+    'use strict';
+
+    var KEY = 'mm_sound';
+    var VOLUME = 0.07;
+
+    /* Each sound is a little list of tones: [freq, seconds, wave,
+     * slide-to freq (0 = none), start delay]. All frequencies are
+     * plain numbers — nothing here comes from user input. */
+    var SOUNDS = {
+        shoot:  [[880, 0.09, 'square', 440, 0]],
+        hit:    [[220, 0.14, 'triangle', 90, 0]],
+        hurt:   [[160, 0.25, 'sawtooth', 60, 0]],
+        eat:    [[520, 0.07, 'sine', 0, 0], [780, 0.09, 'sine', 0, 0.07]],
+        pop:    [[600, 0.06, 'sine', 950, 0]],
+        blast:  [[130, 0.35, 'sine', 38, 0], [90, 0.2, 'triangle', 50, 0]],
+        flip:   [[440, 0.05, 'sine', 0, 0]],
+        match:  [[660, 0.09, 'sine', 0, 0], [990, 0.14, 'sine', 0, 0.09]],
+        win:    [[523, 0.12, 'sine', 0, 0], [659, 0.12, 'sine', 0, 0.12], [784, 0.12, 'sine', 0, 0.24], [1047, 0.22, 'sine', 0, 0.36]],
+        lose:   [[300, 0.5, 'sawtooth', 70, 0]],
+        wave:   [[392, 0.1, 'sine', 0, 0], [523, 0.1, 'sine', 0, 0.1], [659, 0.16, 'sine', 0, 0.2]],
+        rescue: [[700, 0.08, 'sine', 0, 0], [900, 0.08, 'sine', 0, 0.08], [1100, 0.14, 'sine', 0, 0.16]]
+    };
+
+    /* Pure: is sound on for a stored value? Anything but the
+     * string '0' counts as on, so a fresh browser defaults on. */
+    function resolveEnabled(stored) {
+        return stored !== '0';
+    }
+
+    function loadEnabled() {
+        try { return resolveEnabled(window.localStorage.getItem(KEY)); } catch (e) { return true; }
+    }
+    function saveEnabled(v) {
+        try { window.localStorage.setItem(KEY, v ? '1' : '0'); } catch (e) {}
+    }
+
+    var ctx = null;
+    var enabled = true;
+    var unlocked = false;
+
+    /* Create (or resume) the AudioContext. Called only from a
+     * user gesture — browsers refuse sound before one. */
+    function ensure() {
+        if (typeof window === 'undefined') return null;
+        if (!window.AudioContext && !window.webkitAudioContext) return null;
+        try {
+            if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+            if (ctx.state === 'suspended') ctx.resume();
+            unlocked = true;
+            return ctx;
+        } catch (e) { return null; }
+    }
+
+    function tone(freq, dur, type, slideTo, delay) {
+        if (!ctx) return;
+        try {
+            var t0 = ctx.currentTime + (delay || 0);
+            var o = ctx.createOscillator();
+            var g = ctx.createGain();
+            o.type = type || 'sine';
+            o.frequency.setValueAtTime(freq, t0);
+            if (slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(1, slideTo), t0 + dur);
+            g.gain.setValueAtTime(VOLUME, t0);
+            g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+            o.connect(g);
+            g.connect(ctx.destination);
+            o.start(t0);
+            o.stop(t0 + dur + 0.02);
+        } catch (e) { /* a tone failing must never break the game */ }
+    }
+
+    function play(name) {
+        if (!enabled) return;
+        /* ensure() creates/resumes the context. It is only ever
+         * reached from game events, which only happen after the
+         * player has pressed START — a user gesture — so the
+         * browser lets the context run. Before any gesture the
+         * context stays suspended and tones simply stay silent. */
+        if (!ensure()) return;
+        var spec = SOUNDS[name];
+        if (!spec) return;
+        for (var i = 0; i < spec.length; i++) {
+            tone(spec[i][0], spec[i][1], spec[i][2], spec[i][3], spec[i][4]);
+        }
+    }
+
+    /* The speaker toggle on a game page. Shows the current state
+     * in its label; clicking flips it, saves it, and plays a
+     * little blip so you can hear that it is back on. */
+    function wireToggle() {
+        if (typeof document === 'undefined') return;
+        var btn = document.getElementById('gameSound');
+        if (!btn) return;
+        var paint = function () {
+            btn.textContent = enabled ? '\uD83D\uDD0A SOUND ON' : '\uD83D\uDD07 SOUND OFF';
+        };
+        paint();
+        btn.addEventListener('click', function () {
+            enabled = !enabled;
+            saveEnabled(enabled);
+            paint();
+            if (enabled) { ensure(); play('pop'); }
+        });
+    }
+
+    var api = {
+        play: play, ensure: ensure,
+        isEnabled: function () { return enabled; },
+        setEnabled: function (v) { enabled = !!v; saveEnabled(enabled); },
+        sounds: SOUNDS, resolveEnabled: resolveEnabled
+    };
+    /* Named shortcuts, so a game just calls mmSound.shoot(). */
+    Object.keys(SOUNDS).forEach(function (name) {
+        api[name] = function () { play(name); };
+    });
+
+    if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
+    if (typeof window !== 'undefined') {
+        enabled = loadEnabled();
+        window.mmSound = api;
+        if (typeof document !== 'undefined') {
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', wireToggle);
+            } else {
+                wireToggle();
+            }
+        }
+    }
+})();
+
+/* ============================================================
+   MUTANT ASTEROIDS (V18) — Asteroids, mainframe style.
+   Canvas game, vanilla JS, no libraries. The asteroids are
+   the site's own furry mutants, vector-drawn, tumbling through
+   space: big ones split into two medium ones when shot,
+   mediums split into two small ones. Your ship is a little
+   test-tube rocket with proper inertia and screen wrap.
+   V28: a mutant saucer drifts across every so often and
+   shoots back — blast it for a 100/200/300 bonus.
+
+   SECURITY: all score/lives/wave text is set with textContent
+   only. There is no user text input in this game at all.
+   ============================================================ */
+(function () {
+    'use strict';
+
+    var W = 480, H = 360;
+    var BEST_KEY = 'mm_high_asteroids';
+    var COLORS = ['#9DFF00', '#FF9F1C', '#FF5C8A', '#7CFFB2', '#5CB8FF', '#B78CFF', '#00FF66'];
+
+    /* size => radius, points, drift-speed range (px/s) */
+    var SIZES = {
+        large:  { r: 34, points: 20,  speed: [25, 45] },
+        medium: { r: 20, points: 50,  speed: [40, 70] },
+        small:  { r: 11, points: 100, speed: [60, 100] }
+    };
+
+    /* A few static stars so space doesn't look quite so empty. */
+    var STARS = [];
+    (function () {
+        var i;
+        for (i = 0; i < 42; i++) {
+            STARS.push({
+                x: Math.random() * W, y: Math.random() * H,
+                r: Math.random() < 0.8 ? 1 : 1.8,
+                dim: Math.random() < 0.5
+            });
+        }
+    })();
+
+    /* ---------- Pure logic (also exported for headless tests) ---------- */
+
+    function pickColor(rand) {
+        return COLORS[Math.floor(rand() * COLORS.length)];
+    }
+
+    /* Drift speed for a mutant of a size in a wave. Later waves
+     * drift a little faster. */
+    function mutantSpeedFor(size, wave) {
+        var s = SIZES[size].speed;
+        var f = 1 + (wave - 1) * 0.06;
+        return [s[0] * f, s[1] * f];
+    }
+
+    /* How many large mutants start a wave. */
+    function nextWaveCount(wave) {
+        return 3 + wave;
+    }
+
+    function createMutant(x, y, size, rand, wave) {
+        var def = SIZES[size];
+        var range = mutantSpeedFor(size, wave || 1);
+        var a = rand() * Math.PI * 2;
+        var sp = range[0] + rand() * (range[1] - range[0]);
+        var spikes = [], i;
+        for (i = 0; i < 9; i++) spikes.push(0.78 + rand() * 0.34);
+        return {
+            x: x, y: y, size: size, r: def.r, points: def.points,
+            vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+            rot: rand() * Math.PI * 2,
+            rotSpeed: (rand() * 1.4 - 0.7) * (30 / def.r),
+            color: pickColor(rand), spikes: spikes
+        };
+    }
+
+    /* Shoot a mutant: large -> 2 medium, medium -> 2 small,
+     * small -> nothing but points. Children fly off at angles
+     * either side of the parent's drift. */
+    function splitMutant(m, rand) {
+        var child = null;
+        if (m.size === 'large') child = 'medium';
+        else if (m.size === 'medium') child = 'small';
+        else return [];
+        var out = [], i, a;
+        for (i = 0; i < 2; i++) {
+            a = Math.atan2(m.vy, m.vx) + (i === 0 ? -0.9 : 0.9) + (rand() - 0.5) * 0.4;
+            var c = createMutant(m.x, m.y, child, rand, 1);
+            var sp = Math.sqrt(m.vx * m.vx + m.vy * m.vy) + 15 + rand() * 20;
+            c.vx = Math.cos(a) * sp;
+            c.vy = Math.sin(a) * sp;
+            out.push(c);
+        }
+        return out;
+    }
+
+    /* Screen wrap on one axis. */
+    function wrapPos(v, max) {
+        return ((v % max) + max) % max;
+    }
+
+    /* Circle hit test, used for bullets vs mutants and ship vs mutants. */
+    function circleHit(ax, ay, ar, bx, by, br) {
+        var dx = ax - bx, dy = ay - by, rr = ar + br;
+        return dx * dx + dy * dy < rr * rr;
+    }
+
+    /* Fly the ship: rotate, thrust along the nose, drag, cap the
+     * speed, wrap around the edges. Angle 0 = pointing up. */
+    function updateShip(ship, keys, dt) {
+        if (keys.left) ship.angle -= 4.6 * dt;
+        if (keys.right) ship.angle += 4.6 * dt;
+        if (keys.thrust) {
+            ship.vx += Math.sin(ship.angle) * 240 * dt;
+            ship.vy += -Math.cos(ship.angle) * 240 * dt;
+            ship.thrusting = true;
+        } else {
+            ship.thrusting = false;
+        }
+        var drag = Math.exp(-0.35 * dt);
+        ship.vx *= drag;
+        ship.vy *= drag;
+        var sp = Math.sqrt(ship.vx * ship.vx + ship.vy * ship.vy);
+        if (sp > 340) {
+            ship.vx = ship.vx / sp * 340;
+            ship.vy = ship.vy / sp * 340;
+        }
+        ship.x = wrapPos(ship.x + ship.vx * dt, W);
+        ship.y = wrapPos(ship.y + ship.vy * dt, H);
+    }
+
+    function freshShip() {
+        return {
+            x: W / 2, y: H / 2, vx: 0, vy: 0, angle: 0,
+            r: 9, alive: true, shield: 0, thrusting: false
+        };
+    }
+
+    /* ---------- Saucer (V28) ---------- */
+
+    /* Bonus for blasting the saucer: 100, 200 or 300, picked
+     * at random — the floating text tells you which you got. */
+    function saucerBonus(rand) {
+        return [100, 200, 300][Math.floor(rand() * 3)];
+    }
+
+    /* How long to wait before the next saucer: 30 to 50
+     * seconds, so it stays a rare treat, not a nuisance. */
+    function nextSaucerDelay(rand) {
+        return 30 + rand() * 20;
+    }
+
+    /* A saucer drifts in from one edge, high up, and crosses
+     * the screen at a steady pace, firing at your ship as it
+     * goes. It never wraps — once it leaves the far edge it
+     * is gone until the next visit. */
+    function createSaucer(rand) {
+        var fromLeft = rand() < 0.5;
+        return {
+            x: fromLeft ? -24 : W + 24,
+            y: 50 + rand() * 90,
+            vx: (fromLeft ? 1 : -1) * (55 + rand() * 25),
+            r: 16, fireTimer: 1.2 + rand() * 0.8
+        };
+    }
+
+    /* One slow bolt from the saucer, aimed at the ship with a
+     * generous wobble so it stays dodgeable. Bolt speed 150. */
+    function saucerBolt(saucer, ship, rand) {
+        var a = Math.atan2(ship.y - saucer.y, ship.x - saucer.x) + (rand() - 0.5) * 0.5;
+        return {
+            x: saucer.x, y: saucer.y + 8,
+            vx: Math.cos(a) * 150, vy: Math.sin(a) * 150,
+            life: 2.5
+        };
+    }
+
+    /* ---------- Drawing ---------- */
+
+    /* A furry mutant tumbling through space: a jagged blob (each
+     * one has its own outline), fur spikes, eyes and a smile that
+     * spin with it. Same flavour as the Invaders drawMutant. */
+    function drawMutantRock(ctx, m) {
+        var i, a, vx, vy;
+        ctx.save();
+        ctx.translate(m.x, m.y);
+        ctx.rotate(m.rot);
+        ctx.beginPath();
+        for (i = 0; i < 9; i++) {
+            a = (i / 9) * Math.PI * 2 - Math.PI / 2;
+            vx = Math.cos(a) * m.r * m.spikes[i];
+            vy = Math.sin(a) * m.r * m.spikes[i];
+            if (i === 0) ctx.moveTo(vx, vy); else ctx.lineTo(vx, vy);
+        }
+        ctx.closePath();
+        ctx.fillStyle = m.color;
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        /* Fur spikes on every other vertex */
+        ctx.fillStyle = m.color;
+        for (i = 0; i < 9; i += 2) {
+            a = (i / 9) * Math.PI * 2 - Math.PI / 2;
+            ctx.beginPath();
+            ctx.arc(Math.cos(a) * m.r * m.spikes[i] * 1.02,
+                    Math.sin(a) * m.r * m.spikes[i] * 1.02,
+                    m.r * 0.2, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        /* Face — it tumbles with the body, which is the joke */
+        ctx.fillStyle = '#fff';
+        ctx.beginPath(); ctx.arc(-m.r * 0.32, -m.r * 0.15, m.r * 0.22, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(m.r * 0.32, -m.r * 0.15, m.r * 0.22, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#000';
+        ctx.beginPath(); ctx.arc(-m.r * 0.3, -m.r * 0.13, m.r * 0.1, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(m.r * 0.34, -m.r * 0.13, m.r * 0.1, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#000';
+        ctx.lineWidth = Math.max(1, m.r * 0.09);
+        ctx.beginPath();
+        ctx.arc(0, m.r * 0.1, m.r * 0.3, 0.15 * Math.PI, 0.85 * Math.PI);
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    /* The player's ship: a little test-tube rocket, nose up. */
+    function drawShip(ctx, ship) {
+        var flame = 0;
+        ctx.save();
+        ctx.translate(ship.x, ship.y);
+        ctx.rotate(ship.angle);
+        if (ship.thrusting) flame = 10 + Math.random() * 9;
+        if (flame > 0) {
+            ctx.fillStyle = '#FF9F1C';
+            ctx.beginPath();
+            ctx.moveTo(-6, 10);
+            ctx.lineTo(0, 10 + flame);
+            ctx.lineTo(6, 10);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = '#FFD23F';
+            ctx.beginPath();
+            ctx.moveTo(-3, 10);
+            ctx.lineTo(0, 10 + flame * 0.6);
+            ctx.lineTo(3, 10);
+            ctx.closePath();
+            ctx.fill();
+        }
+        ctx.fillStyle = '#00FF66';
+        ctx.beginPath();
+        ctx.moveTo(0, -14);
+        ctx.lineTo(8, 10);
+        ctx.lineTo(-8, 10);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        /* The test tube in the middle */
+        ctx.fillStyle = '#BFFFD9';
+        ctx.fillRect(-3, -4, 6, 12);
+        ctx.strokeStyle = '#00FF66';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(-3, -4, 6, 12);
+        if (ship.shield > 0 && Math.floor(ship.shield * 8) % 2 === 0) {
+            ctx.strokeStyle = '#5CB8FF';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(0, 0, 20, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+        ctx.restore();
+    }
+
+    /* ---------- Game wiring (browser only) ---------- */
+
+    function loadBest() {
+        try { return parseInt(window.localStorage.getItem(BEST_KEY), 10) || 0; } catch (e) { return 0; }
+    }
+    function saveBest(v) {
+        try { window.localStorage.setItem(BEST_KEY, String(v)); } catch (e) {}
+    }
+
+    var api = {
+        createMutant: createMutant, splitMutant: splitMutant,
+        wrapPos: wrapPos, circleHit: circleHit,
+        updateShip: updateShip, freshShip: freshShip,
+        nextWaveCount: nextWaveCount, mutantSpeedFor: mutantSpeedFor,
+        saucerBonus: saucerBonus, nextSaucerDelay: nextSaucerDelay,
+        createSaucer: createSaucer, saucerBolt: saucerBolt,
+        SIZES: SIZES, W: W, H: H
+    };
+    if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
+    if (typeof document === 'undefined') return;
+
+    document.addEventListener('DOMContentLoaded', function () {
+        var cv = document.getElementById('gameCanvas');
+        if (!cv) return;
+        var ctx = cv.getContext('2d');
+        /* V19: back the canvas at display size x DPR (capped 2x)
+         * and scale the context, so the game stays crisp when the
+         * stage grows. Logic still plays in fixed W x H units.
+         * Guarded: if mm-scale.js failed to load, the game still
+         * plays, just at its old fixed sharpness. */
+        if (typeof window !== 'undefined' && typeof window.mmFitCanvas === 'function') {
+            window.mmFitCanvas(cv, ctx, W, H);
+        }
+        var scoreEl = document.getElementById('gameScore');
+        var livesEl = document.getElementById('gameLives');
+        var waveEl = document.getElementById('gameWave');
+        var bestEl = document.getElementById('gameBest');
+        var overEl = document.getElementById('gameOver');
+        var startBtn = document.getElementById('gameStart');
+        var pauseBtn = document.getElementById('gamePause');
+        var restartBtn = document.getElementById('gameRestart');
+
+        var state, keys = {}, raf = null, lastTs = 0;
+        var best = loadBest();
+        function sfx(name) { if (typeof window !== 'undefined' && window.mmSound) window.mmSound[name](); }
+
+        function setText(el, v) { if (el) el.textContent = String(v); }
+        function refreshBar() {
+            setText(scoreEl, 'SCORE: ' + state.score);
+            setText(livesEl, 'LIVES: ' + state.lives);
+            setText(waveEl, 'WAVE: ' + state.wave);
+            setText(bestEl, 'BEST: ' + Math.max(best, state.score));
+        }
+
+        /* A wave of large mutants, spawned away from the ship so
+         * nothing starts on top of it. */
+        function spawnWave(wave) {
+            var count = nextWaveCount(wave), out = [], i, x, y, tries;
+            for (i = 0; i < count; i++) {
+                tries = 0;
+                do {
+                    x = Math.random() * W;
+                    y = Math.random() * H;
+                    tries++;
+                } while (tries < 30 && state.ship &&
+                    Math.sqrt((x - state.ship.x) * (x - state.ship.x) +
+                              (y - state.ship.y) * (y - state.ship.y)) < 130);
+                out.push(createMutant(x, y, 'large', Math.random, wave));
+            }
+            return out;
+        }
+
+        function reset() {
+            state = {
+                score: 0, lives: 3, wave: 1, over: false,
+                started: false, paused: false,
+                ship: freshShip(), mutants: [], bullets: [], debris: [],
+                respawnTimer: 0, fireCooldown: 0,
+                saucer: null, saucerBolts: [], floaters: [],
+                saucerTimer: nextSaucerDelay(Math.random)
+            };
+            state.mutants = spawnWave(1);
+            if (overEl) overEl.textContent = '';
+            refreshBar();
+        }
+
+        function endGame(msg) {
+            state.over = true;
+            sfx('lose');
+            if (window.mmScores) window.mmScores.offer('asteroids', state.score, state.score > best);
+            if (state.score > best) { best = state.score; saveBest(best); }
+            if (overEl) overEl.textContent = msg + '  Final score: ' + state.score + (state.score >= best && state.score > 0 ? ' — NEW BEST!' : '');
+            refreshBar();
+            if (startBtn) startBtn.disabled = false;
+            if (pauseBtn) { pauseBtn.disabled = true; pauseBtn.textContent = 'PAUSE'; }
+            cancelAnimationFrame(raf); raf = null;
+        }
+
+        function destroyShip() {
+            var i, a, sp;
+            for (i = 0; i < 14; i++) {
+                a = Math.random() * Math.PI * 2;
+                sp = 40 + Math.random() * 120;
+                state.debris.push({
+                    x: state.ship.x, y: state.ship.y,
+                    vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+                    life: 0.7, color: i % 2 ? '#FF9F1C' : '#00FF66'
+                });
+            }
+            state.ship.alive = false;
+            state.lives -= 1;
+            sfx('hurt');
+            if (state.lives <= 0) {
+                endGame('GAME OVER! The space mutants got your rocket.');
+            } else {
+                state.respawnTimer = 1.4;
+            }
+            refreshBar();
+        }
+
+        function update(dt) {
+            if (state.over) return;
+            var i, j, b, m;
+
+            /* Ship */
+            if (state.ship.alive) {
+                updateShip(state.ship, keys, dt);
+                if (state.ship.shield > 0) state.ship.shield -= dt;
+                state.fireCooldown -= dt;
+                if (keys.fire && state.fireCooldown <= 0 && state.bullets.length < 4) {
+                    state.fireCooldown = 0.22;
+                    state.bullets.push({
+                        x: state.ship.x + Math.sin(state.ship.angle) * 14,
+                        y: state.ship.y - Math.cos(state.ship.angle) * 14,
+                        vx: Math.sin(state.ship.angle) * 420 + state.ship.vx * 0.5,
+                        vy: -Math.cos(state.ship.angle) * 420 + state.ship.vy * 0.5,
+                        life: 0.9
+                    });
+                    sfx('shoot');
+                }
+            } else if (state.lives > 0) {
+                state.respawnTimer -= dt;
+                if (state.respawnTimer <= 0) {
+                    state.ship = freshShip();
+                    state.ship.shield = 3;
+                }
+            }
+
+            /* Bullets */
+            for (i = state.bullets.length - 1; i >= 0; i--) {
+                b = state.bullets[i];
+                b.x = wrapPos(b.x + b.vx * dt, W);
+                b.y = wrapPos(b.y + b.vy * dt, H);
+                b.life -= dt;
+                if (b.life <= 0) { state.bullets.splice(i, 1); continue; }
+                var hit = false;
+                for (j = state.mutants.length - 1; j >= 0; j--) {
+                    m = state.mutants[j];
+                    if (circleHit(b.x, b.y, 2.5, m.x, m.y, m.r)) {
+                        state.bullets.splice(i, 1);
+                        hit = true;
+                        state.score += m.points;
+                        sfx('hit');
+                        var kids = splitMutant(m, Math.random);
+                        state.mutants.splice(j, 1);
+                        for (var k = 0; k < kids.length; k++) state.mutants.push(kids[k]);
+                        break;
+                    }
+                }
+                /* A bullet that missed the rocks can still hit
+                 * the saucer — worth a 100/200/300 bonus. */
+                if (!hit && state.saucer &&
+                    circleHit(b.x, b.y, 2.5, state.saucer.x, state.saucer.y, state.saucer.r)) {
+                    state.bullets.splice(i, 1);
+                    var bonus = saucerBonus(Math.random);
+                    state.score += bonus;
+                    state.floaters.push({
+                        x: state.saucer.x, y: state.saucer.y - 20,
+                        text: '+' + bonus, life: 1.2
+                    });
+                    state.saucer = null;
+                    state.saucerTimer = nextSaucerDelay(Math.random);
+                    sfx('hit');
+                }
+            }
+
+            /* Saucer (V28): drifts across, shoots back, leaves. */
+            state.saucerTimer -= dt;
+            if (!state.saucer && state.saucerTimer <= 0) {
+                state.saucer = createSaucer(Math.random);
+                sfx('pop');
+            }
+            if (state.saucer) {
+                var s = state.saucer;
+                s.x += s.vx * dt;
+                if (s.x < -40 || s.x > W + 40) {
+                    state.saucer = null;
+                    state.saucerTimer = nextSaucerDelay(Math.random);
+                } else {
+                    s.fireTimer -= dt;
+                    if (s.fireTimer <= 0 && state.ship.alive) {
+                        s.fireTimer = 1.6 + Math.random() * 0.8;
+                        state.saucerBolts.push(saucerBolt(s, state.ship, Math.random));
+                        sfx('shoot');
+                    }
+                }
+            }
+            /* Saucer bolts: slow, dodgeable, fatal if they land. */
+            for (i = state.saucerBolts.length - 1; i >= 0; i--) {
+                var sb = state.saucerBolts[i];
+                sb.x += sb.vx * dt;
+                sb.y += sb.vy * dt;
+                sb.life -= dt;
+                if (sb.life <= 0 || sb.x < -10 || sb.x > W + 10 || sb.y < -10 || sb.y > H + 10) {
+                    state.saucerBolts.splice(i, 1);
+                    continue;
+                }
+                if (state.ship.alive && state.ship.shield <= 0 &&
+                    circleHit(sb.x, sb.y, 3, state.ship.x, state.ship.y, state.ship.r)) {
+                    state.saucerBolts.splice(i, 1);
+                    destroyShip();
+                    break;
+                }
+            }
+            /* Floating score text fades and rises away. */
+            for (i = state.floaters.length - 1; i >= 0; i--) {
+                state.floaters[i].y -= 24 * dt;
+                state.floaters[i].life -= dt;
+                if (state.floaters[i].life <= 0) state.floaters.splice(i, 1);
+            }
+
+            /* Mutants drift and tumble */
+            for (i = 0; i < state.mutants.length; i++) {
+                m = state.mutants[i];
+                m.x = wrapPos(m.x + m.vx * dt, W);
+                m.y = wrapPos(m.y + m.vy * dt, H);
+                m.rot += m.rotSpeed * dt;
+            }
+
+            /* Debris fades */
+            for (i = state.debris.length - 1; i >= 0; i--) {
+                state.debris[i].x = wrapPos(state.debris[i].x + state.debris[i].vx * dt, W);
+                state.debris[i].y = wrapPos(state.debris[i].y + state.debris[i].vy * dt, H);
+                state.debris[i].life -= dt;
+                if (state.debris[i].life <= 0) state.debris.splice(i, 1);
+            }
+
+            /* Ship vs mutant */
+            if (state.ship.alive && state.ship.shield <= 0) {
+                for (i = 0; i < state.mutants.length; i++) {
+                    m = state.mutants[i];
+                    if (circleHit(state.ship.x, state.ship.y, state.ship.r, m.x, m.y, m.r)) {
+                        destroyShip();
+                        break;
+                    }
+                }
+                /* Ramming the saucer is just as fatal. */
+                if (state.ship.alive && state.saucer &&
+                    circleHit(state.ship.x, state.ship.y, state.ship.r,
+                              state.saucer.x, state.saucer.y, state.saucer.r)) {
+                    destroyShip();
+                }
+            }
+
+            /* Wave cleared? */
+            if (!state.over && state.mutants.length === 0) {
+                state.wave += 1;
+                state.mutants = spawnWave(state.wave);
+                sfx('wave');
+            }
+            refreshBar();
+        }
+
+        function draw() {
+            var i;
+            ctx.clearRect(0, 0, W, H);
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0, 0, W, H);
+            ctx.fillStyle = '#9DFF00';
+            for (i = 0; i < STARS.length; i++) {
+                ctx.globalAlpha = STARS[i].dim ? 0.4 : 0.9;
+                ctx.fillRect(STARS[i].x, STARS[i].y, STARS[i].r, STARS[i].r);
+            }
+            ctx.globalAlpha = 1;
+            for (i = 0; i < state.mutants.length; i++) drawMutantRock(ctx, state.mutants[i]);
+            /* Saucer (V28): a little pink disc with a mutant
+             * peeking out of the dome, lights blinking along
+             * the rim. */
+            if (state.saucer) {
+                var s = state.saucer;
+                ctx.fillStyle = '#FF5C8A';
+                ctx.beginPath();
+                ctx.ellipse(s.x, s.y, 18, 7, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#BFFFD9';
+                ctx.beginPath();
+                ctx.arc(s.x, s.y - 4, 8, Math.PI, 0);
+                ctx.fill();
+                ctx.fillStyle = '#000';
+                ctx.beginPath(); ctx.arc(s.x - 3, s.y - 6, 1.5, 0, Math.PI * 2); ctx.fill();
+                ctx.beginPath(); ctx.arc(s.x + 3, s.y - 6, 1.5, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = Math.floor(performance.now() / 250) % 2 === 0 ? '#FFD23F' : '#FF9F1C';
+                [-11, 0, 11].forEach(function (dx) {
+                    ctx.beginPath();
+                    ctx.arc(s.x + dx, s.y + 2, 2, 0, Math.PI * 2);
+                    ctx.fill();
+                });
+            }
+            ctx.fillStyle = '#FFD23F';
+            for (i = 0; i < state.bullets.length; i++) {
+                ctx.beginPath();
+                ctx.arc(state.bullets[i].x, state.bullets[i].y, 2.5, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            /* Saucer bolts are chunky orange dots, easy to spot. */
+            ctx.fillStyle = '#FF9F1C';
+            for (i = 0; i < state.saucerBolts.length; i++) {
+                ctx.beginPath();
+                ctx.arc(state.saucerBolts[i].x, state.saucerBolts[i].y, 3, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            /* Floating bonus text */
+            ctx.font = 'bold 14px monospace';
+            ctx.textAlign = 'center';
+            for (i = 0; i < state.floaters.length; i++) {
+                ctx.globalAlpha = Math.max(0, Math.min(1, state.floaters[i].life));
+                ctx.fillStyle = '#FFD23F';
+                ctx.fillText(state.floaters[i].text, state.floaters[i].x, state.floaters[i].y);
+            }
+            ctx.globalAlpha = 1;
+            for (i = 0; i < state.debris.length; i++) {
+                ctx.globalAlpha = Math.max(0, state.debris[i].life / 0.7);
+                ctx.fillStyle = state.debris[i].color;
+                ctx.fillRect(state.debris[i].x - 2, state.debris[i].y - 2, 4, 4);
+            }
+            ctx.globalAlpha = 1;
+            if (state.ship.alive) drawShip(ctx, state.ship);
+            if (!state.started) {
+                ctx.fillStyle = '#00FF66';
+                ctx.font = 'bold 20px monospace';
+                ctx.textAlign = 'center';
+                ctx.fillText('MUTANT ASTEROIDS', W / 2, 170);
+                ctx.font = '14px monospace';
+                ctx.fillText('Press START — blast the space mutants!', W / 2, 198);
+            }
+        }
+
+        function loop(ts) {
+            if (state.over) return;
+            var dt = Math.min(0.05, (ts - lastTs) / 1000 || 0.016);
+            lastTs = ts;
+            if (!state.paused) {
+                if (state.started) {
+                    update(dt);
+                } else {
+                    /* Attract mode: the mutants drift behind the title. */
+                    for (var i = 0; i < state.mutants.length; i++) {
+                        var m = state.mutants[i];
+                        m.x = wrapPos(m.x + m.vx * dt, W);
+                        m.y = wrapPos(m.y + m.vy * dt, H);
+                        m.rot += m.rotSpeed * dt;
+                    }
+                }
+            }
+            draw();
+            raf = requestAnimationFrame(loop);
+        }
+
+        function start() {
+            reset();
+            state.started = true;
+            state.paused = false;
+            if (startBtn) startBtn.disabled = true;
+            if (pauseBtn) { pauseBtn.disabled = false; pauseBtn.textContent = 'PAUSE'; }
+            lastTs = performance.now();
+            cancelAnimationFrame(raf);
+            raf = requestAnimationFrame(loop);
+        }
+
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') { keys.left = true; e.preventDefault(); }
+            if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') { keys.right = true; e.preventDefault(); }
+            if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') { keys.thrust = true; e.preventDefault(); }
+            if (e.key === ' ' && state && state.started && !state.over) { keys.fire = true; e.preventDefault(); }
+        });
+        document.addEventListener('keyup', function (e) {
+            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = false;
+            if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = false;
+            if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') keys.thrust = false;
+            if (e.key === ' ') keys.fire = false;
+        });
+
+        /* On-screen touch buttons */
+        var btnL = document.getElementById('touchLeft');
+        var btnR = document.getElementById('touchRight');
+        var btnT = document.getElementById('touchThrust');
+        var btnF = document.getElementById('touchFire');
+        function hold(el, prop) {
+            if (!el) return;
+            var on = function (e) { e.preventDefault(); keys[prop] = true; };
+            var off = function (e) { e.preventDefault(); keys[prop] = false; };
+            el.addEventListener('touchstart', on, { passive: false });
+            el.addEventListener('touchend', off);
+            el.addEventListener('mousedown', on);
+            el.addEventListener('mouseup', off);
+            el.addEventListener('mouseleave', off);
+        }
+        hold(btnL, 'left');
+        hold(btnR, 'right');
+        hold(btnT, 'thrust');
+        hold(btnF, 'fire');
+
+        if (startBtn) startBtn.addEventListener('click', start);
+        if (restartBtn) restartBtn.addEventListener('click', start);
+        if (pauseBtn) pauseBtn.addEventListener('click', function () {
+            if (!state || !state.started || state.over) return;
+            state.paused = !state.paused;
+            pauseBtn.textContent = state.paused ? 'RESUME' : 'PAUSE';
+        });
+
+        reset();
+        state.started = false;
+        draw();
+    });
+})();
+
+</script>
+</body>
+</html>

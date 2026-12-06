@@ -1,0 +1,11 @@
+{
+  "name": "galaga",
+  "label": "Deluxe Galaga",
+  "description": "Swooping mutants, diving mutants, Challenge waves. An arcade game from glyndavies.co.uk, ported to run inside the dashboard.",
+  "version": "1.0",
+  "enabledByDefault": true,
+  "category": "Games",
+  "symbol": "game",
+  "pane": true,
+  "tabGroup": "apps"
+}

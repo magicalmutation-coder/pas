@@ -1,0 +1,11 @@
+{
+  "name": "missile",
+  "label": "Mutant Missile Command",
+  "description": "Blast the falling mutants out of the sky. An arcade game from glyndavies.co.uk, ported to run inside the dashboard.",
+  "version": "1.0",
+  "enabledByDefault": true,
+  "category": "Games",
+  "symbol": "game",
+  "pane": true,
+  "tabGroup": "apps"
+}
