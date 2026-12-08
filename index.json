@@ -533,6 +533,19 @@
       "capabilities": [
         "server.code"
       ]
+    },
+    {
+      "name": "psyche",
+      "label": "Psyche",
+      "description": "The agent's inner life: beliefs with confidence that decays, a mood that drifts, goals with steps, a curiosity queue it picks from, a nightly dream pass and a journal. Nothing here calls a model - it keeps and shows what the agent has actually accumulated, and its tools are how the agent reads and updates that.",
+      "category": "Personalities",
+      "version": "1.0",
+      "author": "magicalmutation-coder",
+      "certified": false,
+      "sha256": "0249777e4a5d285d90e01666981d529103a093dc3c4cddcb4f6fa5346d5076ea",
+      "hashAlgo": "content-lf-sha256/1",
+      "permissions": [],
+      "capabilities": ["http.routes", "page.sameorigin", "process.python", "python.code"]
     }
   ]
 }

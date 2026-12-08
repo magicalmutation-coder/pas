@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Psyche - PowerAgent</title>
+<link rel="stylesheet" href="/assets/theme.css">
+<script src="/assets/embed.js"></script>
+<style>
+  :root{--panel:#0c121b;--good:#34d399;--bad:#f87171;--warn:#fbbf24}
+  *{box-sizing:border-box}
+  html,body{margin:0;min-height:100%;background:var(--bg);color:var(--txt);font:13px/1.5 var(--sans)}
+  body{padding:18px;max-width:1100px}
+  h1{font:600 12px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--dim);margin:0 0 6px}
+  .lede{color:var(--dim2);font-size:12px;margin:0 0 16px;max-width:82ch}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;margin:0 0 14px}
+  .card h2{font:600 10.5px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--dim2);margin:0 0 10px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media(max-width:760px){.grid{grid-template-columns:1fr}}
+  .form{display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin-bottom:10px}
+  label{display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--dim2)}
+  input,textarea{background:#0b1020;border:1px solid var(--line);border-radius:7px;color:var(--txt);
+    font:12px var(--sans);padding:6px 8px;outline:none;min-width:0}
+  input:focus,textarea:focus{border-color:var(--accent,#22d3ee)}
+  button{font:600 12px var(--sans);padding:6px 11px;border-radius:8px;border:1px solid var(--line);
+    background:#131a2e;color:var(--txt);cursor:pointer}
+  button:hover{border-color:var(--accent,#22d3ee);color:var(--accent,#22d3ee)}
+  button.small{padding:2px 7px;font-size:11px;border-radius:6px}
+  .row{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.05)}
+  .row:last-child{border-bottom:0}
+  .main{flex:1 1 auto;min-width:0}
+  .meta{color:var(--dim2);font-size:11px}
+  .txt{overflow-wrap:anywhere}
+  .bar{height:5px;border-radius:99px;background:#1b2338;margin-top:4px;overflow:hidden}
+  .bar > i{display:block;height:100%;background:var(--accent,#22d3ee)}
+  .bar.low > i{background:var(--warn)}
+  .empty{color:var(--dim2);font-size:12px}
+  .pill{font:600 10px var(--mono);letter-spacing:.08em;text-transform:uppercase;
+    border:1px solid var(--line);border-radius:99px;padding:1px 7px;color:var(--dim2)}
+  .pill.good{color:var(--good);border-color:rgba(52,211,153,.4)}
+  .pill.bad{color:var(--bad);border-color:rgba(248,113,113,.4)}
+  .steps{margin:4px 0 0;padding:0;list-style:none}
+  .steps li{font-size:11.5px;color:var(--dim);padding:1px 0}
+  .steps li.done{color:var(--dim2);text-decoration:line-through}
+  .mood{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+  .dial{font:600 20px var(--mono);color:var(--accent,#22d3ee)}
+  .frag{font-size:11px;color:var(--dim2);border-left:2px solid var(--line);padding-left:8px;margin-top:4px}
+  .insight{margin-top:8px;color:var(--txt)}
+  #note{color:var(--dim2);font-size:11.5px}
+</style>
+</head>
+<body>
+<h1>Psyche</h1>
+<p class="lede">The agent's inner life: beliefs that lose confidence when nothing reinforces them,
+a mood that drifts back to baseline, goals with steps, a curiosity shelf it picks its next
+question from, a dream cycle, and a growth log. Everything is plain JSON in the app's data
+folder; nothing here calls a model.</p>
+
+<div class="card">
+  <h2>Mood <span class="meta" id="moodWhen"></span></h2>
+  <div class="mood">
+    <div class="dial" id="moodLabel">steady</div>
+    <div style="flex:1 1 260px;min-width:220px">
+      <div class="meta">valence <span id="vVal">0.00</span> &middot; arousal <span id="aVal">0.00</span></div>
+      <div class="bar"><i id="vBar" style="width:50%"></i></div>
+      <div class="bar" style="margin-top:3px"><i id="aBar" style="width:35%"></i></div>
+      <div class="meta" id="moodNote"></div>
+    </div>
+    <div class="form" style="margin:0">
+      <label>valence<input id="fV" type="number" step="0.1" min="-1" max="1" value="0.15" style="width:70px"></label>
+      <label>arousal<input id="fA" type="number" step="0.1" min="0" max="1" value="0.35" style="width:70px"></label>
+      <label>why<input id="fWhy" placeholder="optional note" style="width:150px"></label>
+      <button id="btnMood">set</button>
+    </div>
+  </div>
+</div>
+
+<div class="grid">
+  <div class="card">
+    <h2>Beliefs <span class="meta" id="beliefCount"></span></h2>
+    <div class="form">
+      <label style="flex:1 1 100%">claim<input id="fBelief" placeholder="something the agent treats as true"></label>
+      <label>confidence<input id="fConf" type="number" step="0.1" min="0" max="1" value="0.6" style="width:80px"></label>
+      <button id="btnBelief">add</button>
+    </div>
+    <div id="beliefs"></div>
+  </div>
+
+  <div class="card">
+    <h2>Curiosity <span class="meta" id="qCount"></span></h2>
+    <div class="form">
+      <label style="flex:1 1 100%">question<input id="fQ" placeholder="what it wants to find out next"></label>
+      <label>score<input id="fScore" type="number" step="0.1" min="0" max="1" value="0.5" style="width:80px"></label>
+      <button id="btnQ">add</button>
+    </div>
+    <div id="questions"></div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Goals <span class="meta" id="goalCount"></span></h2>
+  <div class="form">
+    <label style="flex:1 1 240px">goal<input id="fGoal" placeholder="what should happen"></label>
+    <label>priority<input id="fPri" type="number" min="1" max="5" value="3" style="width:70px"></label>
+    <label style="flex:1 1 240px">steps (separate with ;)<input id="fSteps" placeholder="write module; test it"></label>
+    <button id="btnGoal">add</button>
+  </div>
+  <div id="goals"></div>
+</div>
+
+<div class="grid">
+  <div class="card">
+    <h2>Dreams
+      <button class="small" id="btnDream" style="float:right">dream now</button></h2>
+    <div id="dreams"></div>
+  </div>
+
+  <div class="card">
+    <h2>Journal <span class="meta" id="journalCount"></span></h2>
+    <div class="form">
+      <label style="flex:1 1 220px">line<input id="fJ" placeholder="what happened, not what it meant"></label>
+      <label>tag<input id="fTag" placeholder="family" style="width:90px"></label>
+      <button id="btnJ">add</button>
+    </div>
+    <div id="journal"></div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Growth <span class="meta">last 7 days</span>
+    <button class="small" id="btnTick" style="float:right">run a tick</button></h2>
+  <div id="growth" class="meta"></div>
+</div>
+
+<p id="note"></p>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const BASE = '/api/modules/psyche';
+
+async function api(path, opts) {
+  try {
+    const r = await fetch(BASE + path, opts);
+    return await r.json();
+  } catch (e) {
+    $('note').textContent = 'request failed: ' + e.message;
+    return null;
+  }
+}
+const post = (path, body) => api(path, {
+  method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body || {})
+});
+
+let state = null;
+
+function bar(pct, low) {
+  return '<div class="bar' + (low ? ' low' : '') + '"><i style="width:' +
+    Math.max(0, Math.min(100, pct)) + '%"></i></div>';
+}
+
+function render() {
+  if (!state) return;
+  const m = state.mood || {};
+  $('moodLabel').textContent = m.label || 'steady';
+  $('vVal').textContent = Number(m.valence || 0).toFixed(2);
+  $('aVal').textContent = Number(m.arousal || 0).toFixed(2);
+  $('vBar').style.width = ((Number(m.valence || 0) + 1) / 2 * 100).toFixed(1) + '%';
+  $('aBar').style.width = (Number(m.arousal || 0) * 100).toFixed(1) + '%';
+  $('moodNote').textContent = m.note ? '- ' + m.note : '';
+  $('moodWhen').textContent = m.updated ? 'updated ' + m.updated.slice(0, 16).replace('T', ' ') : '';
+
+  const beliefs = state.beliefs || [];
+  const low = beliefs.filter(b => Number(b.confidence) < 0.5).length;
+  $('beliefCount').textContent = beliefs.length + ' (' + low + ' under 0.5)';
+  $('beliefs').innerHTML = beliefs.length ? beliefs.map(b => {
+    const c = Number(b.confidence || 0);
+    return '<div class="row"><div class="main">' +
+      '<div class="txt">' + esc(b.text) + '</div>' +
+      bar(c * 100, c < 0.5) +
+      '<div class="meta">' + esc(b.id) + ' &middot; ' + c.toFixed(2) +
+      ' &middot; ' + esc(b.source || '') + ' &middot; ' + (b.hits || 1) + ' hit' + ((b.hits || 1) === 1 ? '' : 's') + '</div>' +
+      '</div><button class="small" data-forget="' + esc(b.id) + '">forget</button></div>';
+  }).join('') : '<div class="empty">nothing yet</div>';
+
+  const qs = state.curiosity || [];
+  $('qCount').textContent = qs.filter(q => q.status === 'open').length + ' open';
+  $('questions').innerHTML = qs.length ? qs.map(q => {
+    const open = q.status === 'open';
+    return '<div class="row"><div class="main">' +
+      '<div class="txt"' + (open ? '' : ' style="color:var(--dim2)"') + '>' + esc(q.question) + '</div>' +
+      '<div class="meta">' + esc(q.id) + ' &middot; ' + Number(q.score || 0).toFixed(2) +
+      (q.picked ? ' &middot; picked ' + q.picked + 'x' : '') +
+      ' &middot; <span class="pill ' + (open ? '' : 'good') + '">' + esc(q.status) + '</span>' +
+      (q.answer ? ' &middot; ' + esc(q.answer) : '') + '</div>' +
+      '</div>' + (open ? '<button class="small" data-answer="' + esc(q.id) + '">answer</button>' : '') + '</div>';
+  }).join('') : '<div class="empty">the shelf is empty</div>';
+
+  const goals = state.goals || [];
+  $('goalCount').textContent = (state.counts && state.counts.goals_open || 0) + ' open';
+  $('goals').innerHTML = goals.length ? goals.map(g => {
+    const steps = (g.steps || []).map(s =>
+      '<li class="' + (s.done ? 'done' : '') + '">' + (s.done ? '[x] ' : '[ ] ') + esc(s.text) + '</li>').join('');
+    const done = (g.steps || []).filter(s => s.done).length;
+    const isOpen = g.status === 'open';
+    return '<div class="row"><div class="main">' +
+      '<div class="txt"><span class="pill">p' + esc(g.priority) + '</span> ' + esc(g.text) + '</div>' +
+      '<div class="meta">' + esc(g.id) + ' &middot; ' + done + '/' + (g.steps || []).length + ' steps' +
+      (isOpen ? '' : ' &middot; ' + esc(g.status)) + (g.stale ? ' &middot; <span class="pill bad">stale</span>' : '') + '</div>' +
+      (steps ? '<ul class="steps">' + steps + '</ul>' : '') +
+      '</div>' + (isOpen ? '<button class="small" data-step="' + esc(g.id) + '">next step</button>' : '') + '</div>';
+  }).join('') : '<div class="empty">no goals</div>';
+
+  const dreams = state.dreams || [];
+  $('dreams').innerHTML = dreams.length ? dreams.slice(0, 4).map(d =>
+    '<div style="padding:8px 0;border-bottom:1px solid rgba(255,255,255,.05)">' +
+    '<div class="meta">' + esc(d.at || '') + ' &middot; theme <b>' + esc(d.theme) + '</b></div>' +
+    '<div class="insight">' + esc(d.insight) + '</div>' +
+    (d.fragments || []).map(f => '<div class="frag">' + esc(f.kind) + ': ' + esc(f.text) + '</div>').join('') +
+    '</div>').join('') : '<div class="empty">no dream yet - it needs three things to work with</div>';
+
+  const journal = state.journal || [];
+  $('journalCount').textContent = (state.counts && state.counts.journal || 0) + ' lines';
+  $('journal').innerHTML = journal.length ? journal.slice(0, 8).map(j =>
+    '<div class="row"><div class="main"><div class="txt">' + esc(j.text) + '</div>' +
+    '<div class="meta">' + esc((j.at || '').slice(0, 16).replace('T', ' ')) +
+    (j.tag ? ' &middot; ' + esc(j.tag) : '') + '</div></div></div>').join('')
+    : '<div class="empty">the journal is empty</div>';
+
+  const g = state.growth || {delta: {}};
+  const c = state.counts || {};
+  const parts = Object.keys(c).sort().map(k =>
+    k.replace('_', ' ') + ' <b>' + c[k] + '</b>');
+  const delta = Object.keys(g.delta || {}).sort().map(k =>
+    k.replace('_', ' ') + ' ' + (g.delta[k] >= 0 ? '+' : '') + g.delta[k]);
+  $('growth').innerHTML = parts.join(' &middot; ') + '<br>change: ' + (delta.join(', ') || 'none recorded');
+}
+
+async function load() {
+  state = await api('/state');
+  render();
+}
+
+document.addEventListener('click', async ev => {
+  const b = ev.target.closest('button[data-forget],button[data-step],button[data-answer]');
+  if (!b) return;
+  if (b.dataset.forget) {
+    if (!confirm('Forget this belief?')) return;
+    await post('/belief/forget', {id: b.dataset.forget});
+  } else if (b.dataset.step) {
+    await post('/goal/step', {id: b.dataset.step});
+  } else if (b.dataset.answer) {
+    const answer = prompt('What answer satisfied it?');
+    if (answer === null) return;
+    await post('/curiosity/answer', {id: b.dataset.answer, answer});
+  }
+  await load();
+});
+
+$('btnMood').onclick = async () => {
+  const r = await post('/mood', {
+    valence: Number($('fV').value), arousal: Number($('fA').value), note: $('fWhy').value.trim()
+  });
+  if (r && r.ok) $('fWhy').value = '';
+  await load();
+};
+
+$('btnBelief').onclick = async () => {
+  const text = $('fBelief').value.trim();
+  if (!text) { $('note').textContent = 'a claim is required'; return; }
+  await post('/belief', {text, confidence: Number($('fConf').value)});
+  $('fBelief').value = '';
+  await load();
+};
+
+$('btnQ').onclick = async () => {
+  const question = $('fQ').value.trim();
+  if (!question) { $('note').textContent = 'a question is required'; return; }
+  await post('/curiosity', {question, score: Number($('fScore').value)});
+  $('fQ').value = '';
+  await load();
+};
+
+$('btnGoal').onclick = async () => {
+  const text = $('fGoal').value.trim();
+  if (!text) { $('note').textContent = 'a goal is required'; return; }
+  await post('/goal', {text, priority: Number($('fPri').value), steps: $('fSteps').value});
+  $('fGoal').value = ''; $('fSteps').value = '';
+  await load();
+};
+
+$('btnJ').onclick = async () => {
+  const text = $('fJ').value.trim();
+  if (!text) { $('note').textContent = 'a line is required'; return; }
+  await post('/journal', {text, tag: $('fTag').value.trim()});
+  $('fJ').value = '';
+  await load();
+};
+
+$('btnDream').onclick = async () => {
+  const r = await post('/dream', {});
+  $('note').textContent = r && r.ok ? 'dreamed: ' + (r.dream && r.dream.theme || '') :
+    'not enough to dream on yet';
+  await load();
+};
+
+$('btnTick').onclick = async () => { await post('/tick', {}); await load(); };
+
+load();
+setInterval(load, 60000);
+</script>
+</body>
+</html>
