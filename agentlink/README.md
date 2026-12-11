@@ -148,3 +148,12 @@ transports are built.
 The manifest carries `guidance` (the agent's INSTALLED APPS "use for"
 line) and `help` (steps/fixes), so installing the app briefs the agent
 on what it can do and the security rules, with no extra setup.
+
+## WhatsApp groups (1.4.0)
+
+Remote traffic should not land in a personal DM. From the pane, set the
+peer's WhatsApp number and press **Create AgentLink group**: a group
+named `AgentLink · <self> ↔ <peer>` is created via the bridge
+(`POST /group/create`, core DebbieV2) and the peer invited. Fallback
+messages then go to that group, replies are imported from it, and a
+welcome message explains what the group is for.

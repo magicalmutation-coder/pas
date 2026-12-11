@@ -343,6 +343,7 @@ function Get-AgentLinkSettings {
             public_key   = [string]$p.public_key
             ecdh_public  = [string]$p.ecdh_public
             fallback_auto = [bool]$p.fallback_auto
+            whatsapp_group = [string]$p.whatsapp_group
             secret       = (Unprotect-AgentLinkSecret $p)
         }
     }
@@ -449,7 +450,7 @@ function Get-AgentLinkConfig {
                 transports = $_.transports; capabilities = $_.capabilities
                 source = $_.source; last_seen = $_.last_seen
                 fingerprint = (Get-AgentLinkKeyFingerprint $_.public_key)
-                fallback_auto = $_.fallback_auto
+                fallback_auto = $_.fallback_auto; whatsapp_group = $_.whatsapp_group
                 has_secret = [bool]$_.secret; has_public_key = [bool]$_.public_key
             }
         })
@@ -574,11 +575,58 @@ function Send-AgentLinkWhatsApp {
     }
     $s = Get-AgentLinkSettings
     $prefix = "[AgentLink · $($s.Self) → $($Peer.name) · $Kind$(if ($Resource) { " · $Resource" })] "
+    $target = if ($Peer.whatsapp_group) { [string]$Peer.whatsapp_group } else { "$digits@s.whatsapp.net" }
     $resp = Invoke-RestMethod -Method POST -Uri 'http://127.0.0.1:8120/send' -TimeoutSec 60 `
         -ContentType 'application/json' -ErrorAction Stop `
-        -Body (@{ to = "$digits@s.whatsapp.net"; text = ($prefix + $Text) } | ConvertTo-Json -Compress)
+        -Body (@{ to = $target; text = ($prefix + $Text) } | ConvertTo-Json -Compress)
     return $resp
 }
+
+function New-AgentLinkWhatsAppGroup {
+    # Create a clearly named WhatsApp group for this peer and invite
+    # them, so remote AgentLink traffic is visibly AgentLink - not a
+    # personal DM. Stores the group JID and enables auto-fallback.
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$PeerName)
+    $s = Get-AgentLinkSettings
+    $peer = @($s.Peers | Where-Object { $_.name -eq $PeerName }) | Select-Object -First 1
+    if (-not $peer) { throw "agentlink: unknown peer '$PeerName'" }
+    $digits = ([string]$peer.transports.whatsapp) -replace '[^0-9]', ''
+    if ($digits.Length -lt 7) { throw "agentlink: peer '$PeerName' has no WhatsApp number in the address book" }
+    $state = Get-AgentLinkWhatsAppState
+    if (-not $state -or $state.state -ne 'ready') {
+        throw "agentlink: WhatsApp bridge is $(if ($state) { $state.state } else { 'not running' })"
+    }
+    if ($peer.whatsapp_group) {
+        return [pscustomobject]@{ ok = $true; group = $peer.whatsapp_group; existing = $true }
+    }
+    $groupName = "AgentLink · $($s.Self) ↔ $PeerName"
+    $resp = Invoke-RestMethod -Method POST -Uri 'http://127.0.0.1:8120/group/create' -TimeoutSec 60 `
+        -ContentType 'application/json' -ErrorAction Stop `
+        -Body (@{ name = $groupName; participants = @($digits) } | ConvertTo-Json -Compress)
+    if (-not $resp.jid) { throw 'agentlink: group created but no JID returned' }
+    $peers = @($s.Peers | ForEach-Object {
+        $entry = @{
+            id=$_.id; name=$_.name; url=$_.url; trust=$_.trust; transports=$_.transports
+            capabilities=$_.capabilities; source=$_.source; last_seen=$_.last_seen
+            secret=$_.secret; public_key=$_.public_key; ecdh_public=$_.ecdh_public
+            fallback_auto=$_.fallback_auto; whatsapp_group=$_.whatsapp_group
+        }
+        if ($_.name -eq $PeerName) {
+            $entry.whatsapp_group = [string]$resp.jid
+            $entry.fallback_auto = $true
+        }
+        $entry
+    })
+    [void](Set-AgentLinkConfig -Self $s.Self -Peers $peers -SelfUrl $s.SelfUrl -Capabilities $s.Capabilities)
+    try {
+        [void](Send-AgentLinkWhatsApp (@($peers | Where-Object { $_.name -eq $PeerName })[0] |
+            ForEach-Object { [pscustomobject]$_ }) 'chat' `
+            "This group is for AgentLink messages between $($s.Self) and $PeerName, so agent traffic stays out of personal chats.")
+    } catch { }
+    return [pscustomobject]@{ ok = $true; group = [string]$resp.jid; name = $groupName; existing = $false }
+}
+
 function Invoke-AgentLinkOutboxFlush {
     # Try queued WhatsApp entries again (e.g. after linking WhatsApp).
     [CmdletBinding()]
@@ -618,7 +666,9 @@ function Sync-AgentLinkWhatsApp {
     foreach ($peer in $s.Peers) {
         $digits = ([string]$peer.transports.whatsapp) -replace '[^0-9]', ''
         if ($digits.Length -lt 7) { continue }
-        $chat = "$digits@s.whatsapp.net"
+        $chatsToRead = @("$digits@s.whatsapp.net")
+        if ($peer.whatsapp_group) { $chatsToRead += [string]$peer.whatsapp_group }
+        foreach ($chat in $chatsToRead) {
         try {
             $r = Invoke-RestMethod -TimeoutSec 20 -ErrorAction Stop `
                 -Uri ('http://127.0.0.1:8120/messages?chat=' + [uri]::EscapeDataString($chat) + "&limit=$Limit")
@@ -640,6 +690,7 @@ function Sync-AgentLinkWhatsApp {
             [void](Add-AgentLinkMessage $msg)
             $seen[$wireId] = $true
             $imported += "$($peer.name): $($text.Substring(0, [Math]::Min(40, $text.Length)))"
+        }
         }
     }
     return [pscustomobject]@{ ok = $true; imported = $imported; whatsapp_state = [string]$state.state }
@@ -1077,7 +1128,7 @@ function Start-AgentLinkPairing {
     }
     $peers = @($s.Peers | ForEach-Object {
         @{ id=$_.id; name=$_.name; url=$_.url; trust=$_.trust; transports=$_.transports
-           capabilities=$_.capabilities; source=$_.source; last_seen=$_.last_seen; secret=$_.secret; public_key=$_.public_key; ecdh_public=$_.ecdh_public; fallback_auto=$_.fallback_auto }
+           capabilities=$_.capabilities; source=$_.source; last_seen=$_.last_seen; secret=$_.secret; public_key=$_.public_key; ecdh_public=$_.ecdh_public; fallback_auto=$_.fallback_auto; whatsapp_group=$_.whatsapp_group }
     }) + @(@{ id=$Id; name=$Name; url=$Url; trust=$Trust; source='pairing'; secret=$secret; public_key=$peerSign; ecdh_public=$peerEcdh })
     [void](Set-AgentLinkConfig -Self $s.Self -Peers $peers -SelfUrl $s.SelfUrl -Capabilities $s.Capabilities)
     $offer = [ordered]@{
@@ -1166,7 +1217,7 @@ function Accept-AgentLinkPairing {
     }
     $peers = @($s.Peers | Where-Object { $_.name -ne [string]$offer.name } | ForEach-Object {
         @{ id=$_.id; name=$_.name; url=$_.url; trust=$_.trust; transports=$_.transports
-           capabilities=$_.capabilities; source=$_.source; last_seen=$_.last_seen; secret=$_.secret; public_key=$_.public_key; ecdh_public=$_.ecdh_public; fallback_auto=$_.fallback_auto }
+           capabilities=$_.capabilities; source=$_.source; last_seen=$_.last_seen; secret=$_.secret; public_key=$_.public_key; ecdh_public=$_.ecdh_public; fallback_auto=$_.fallback_auto; whatsapp_group=$_.whatsapp_group }
     }) + @(@{
         id = $FromId; name = [string]$offer.name; url = [string]$offer.url
         trust = $Trust; source = 'pairing'; capabilities = @($offer.capabilities); secret = $secret
@@ -1413,7 +1464,7 @@ function Invoke-ModuleRoute {
                         id=$_.id; name=$_.name; url=$_.url; trust=$_.trust
                         transports=$_.transports; capabilities=$_.capabilities
                         source=$_.source; last_seen=$_.last_seen; secret=$_.secret
-                        public_key=$_.public_key; ecdh_public=$_.ecdh_public; fallback_auto=$_.fallback_auto
+                        public_key=$_.public_key; ecdh_public=$_.ecdh_public; fallback_auto=$_.fallback_auto; whatsapp_group=$_.whatsapp_group
                     }
                     if ($Body.name -and $_.name -eq [string]$Body.name) {
                         if ($Body.trust) { $entry.trust = [string]$Body.trust }
@@ -1424,6 +1475,7 @@ function Invoke-ModuleRoute {
                         if ($Body.public_key) { $entry.public_key = [string]$Body.public_key }
                         if ($Body.ecdh_public) { $entry.ecdh_public = [string]$Body.ecdh_public }
                         if ($null -ne $Body.fallback_auto) { $entry.fallback_auto = [bool]$Body.fallback_auto }
+                        if ($Body.whatsapp_group) { $entry.whatsapp_group = [string]$Body.whatsapp_group }
                     }
                     $entry
                 })
@@ -1435,6 +1487,10 @@ function Invoke-ModuleRoute {
             }
             'POST outbox/flush' {
                 Send-JsonResponse $Ctx (Invoke-AgentLinkOutboxFlush)
+                return $true
+            }
+            'POST whatsapp/group' {
+                Send-JsonResponse $Ctx (New-AgentLinkWhatsAppGroup -PeerName ([string]$Body.peer))
                 return $true
             }
             'POST whatsapp/sync' {
@@ -1477,7 +1533,7 @@ function Invoke-ModuleRoute {
 Export-ModuleMember -Function @(
     'Set-AgentLinkConfig', 'Get-AgentLinkConfig',
     'Send-AgentLinkMessage', 'Receive-AgentLinkMessage', 'Get-AgentLinkInbox',
-    'Find-AgentLinkFriends', 'Start-AgentLinkDiscovery', 'Sync-AgentLinkWhatsApp', 'Invoke-AgentLinkOutboxFlush',
+    'Find-AgentLinkFriends', 'Start-AgentLinkDiscovery', 'Sync-AgentLinkWhatsApp', 'Invoke-AgentLinkOutboxFlush', 'New-AgentLinkWhatsAppGroup',
     'Start-AgentLinkPairing', 'Accept-AgentLinkPairing',
     'Get-AgentLinkTools', 'Invoke-AgentLinkTool', 'Invoke-ModuleRoute'
 )

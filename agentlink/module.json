@@ -22,7 +22,7 @@
     "agentlink_whatsapp_sync"
   ],
   "toolsFunction": "Get-AgentLinkTools",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "startFunction": "Start-AgentLinkDiscovery",
   "guidance": "Message other agents: agentlink_send (group help shout), agentlink_inbox, agentlink_peers, agentlink_discover, agentlink_whatsapp_sync for remote peers.",
   "help": {
@@ -41,7 +41,7 @@
       ],
       [
         "Remote peers on WhatsApp",
-        "Add the peer's WhatsApp number in the pane and enable auto-fallback only for peers the operator approves. Basic kinds go via the linked WhatsApp account when direct delivery fails; code/system/data never go over WhatsApp. agentlink_whatsapp_sync imports their replies. Telegram/email contacts are stored for later transports."
+        "Add the peer's WhatsApp number in the pane, then Create AgentLink group: a clearly named WhatsApp group (AgentLink - self and peer) is created and the peer invited, so agent traffic stays out of personal DMs. Basic kinds go via that group when direct delivery fails; code/system/data never go over WhatsApp. agentlink_whatsapp_sync imports replies."
       ],
       [
         "Security rules",

@@ -51,6 +51,7 @@
       <label><input type="checkbox" id="wa-auto"> auto-fallback</label>
       <button id="wa-save" type="button">Save WhatsApp</button>
       <button id="wa-sync" type="button">Sync WhatsApp</button>
+      <button id="wa-group" type="button">Create AgentLink group</button>
       <span class="muted" id="wastate" aria-live="polite"></span>
     </div>
   </section>
@@ -209,6 +210,14 @@ $('wa-save').onclick = async () => {
   if (!name || !number) { $('wastate').textContent = 'Peer name and number needed.'; return; }
   const r = await api('POST', 'peer', { name, transports: { whatsapp: number }, fallback_auto: $('wa-auto').checked });
   $('wastate').textContent = r.ok ? 'WhatsApp saved for ' + name + '.' : 'Error: ' + r.error;
+  refresh();
+};
+$('wa-group').onclick = async () => {
+  const name = $('wa-peer').value.trim();
+  if (!name) { $('wastate').textContent = 'Peer name needed for the group.'; return; }
+  $('wastate').textContent = 'Creating group…';
+  const r = await api('POST', 'whatsapp/group', { peer: name });
+  $('wastate').textContent = r.ok ? 'Group ready: ' + (r.name || r.group) : 'Error: ' + r.error;
   refresh();
 };
 $('wa-sync').onclick = async () => {
