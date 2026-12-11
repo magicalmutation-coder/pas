@@ -412,6 +412,7 @@ function Set-AgentLinkConfig {
             public_key = [string]$p.public_key
             ecdh_public = [string]$p.ecdh_public
             fallback_auto = [bool]$p.fallback_auto
+            whatsapp_group = [string]$p.whatsapp_group
             secret = $s.secret; secret_protected = $s.secret_protected
         }
     }

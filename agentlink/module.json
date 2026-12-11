@@ -22,7 +22,7 @@
     "agentlink_whatsapp_sync"
   ],
   "toolsFunction": "Get-AgentLinkTools",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "startFunction": "Start-AgentLinkDiscovery",
   "guidance": "Message other agents: agentlink_send (group help shout), agentlink_inbox, agentlink_peers, agentlink_discover, agentlink_whatsapp_sync for remote peers.",
   "help": {
