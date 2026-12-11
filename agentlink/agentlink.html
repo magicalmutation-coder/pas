@@ -45,6 +45,14 @@
     </div>
     <div id="pending" style="margin-top:.6rem"></div>
     <div id="outbox" style="margin-top:.6rem"></div>
+    <div class="row" style="margin-top:.7rem">
+      <label>Peer <input id="wa-peer" placeholder="name" size="10"></label>
+      <label>WhatsApp <input id="wa-number" placeholder="+44…" size="16"></label>
+      <label><input type="checkbox" id="wa-auto"> auto-fallback</label>
+      <button id="wa-save" type="button">Save WhatsApp</button>
+      <button id="wa-sync" type="button">Sync WhatsApp</button>
+      <span class="muted" id="wastate" aria-live="polite"></span>
+    </div>
   </section>
 
   <section class="card">
@@ -196,6 +204,22 @@ $('send').onclick = async () => {
   refresh();
 };
 $('refresh').onclick = refresh;
+$('wa-save').onclick = async () => {
+  const name = $('wa-peer').value.trim(), number = $('wa-number').value.trim();
+  if (!name || !number) { $('wastate').textContent = 'Peer name and number needed.'; return; }
+  const r = await api('POST', 'peer', { name, transports: { whatsapp: number }, fallback_auto: $('wa-auto').checked });
+  $('wastate').textContent = r.ok ? 'WhatsApp saved for ' + name + '.' : 'Error: ' + r.error;
+  refresh();
+};
+$('wa-sync').onclick = async () => {
+  $('wastate').textContent = 'Syncing…';
+  const f = await api('POST', 'outbox/flush', {});
+  const r = await api('POST', 'whatsapp/sync', {});
+  $('wastate').textContent = r.ok
+    ? 'WhatsApp ' + r.whatsapp_state + ' · sent ' + (f.sent || []).length + ' · imported ' + (r.imported || []).length
+    : 'Error: ' + r.error;
+  refresh();
+};
 $('find').onclick = async () => {
   $('findstate').textContent = 'Announcing and probing…';
   const r = await api('POST', 'find', {});

@@ -130,3 +130,21 @@ HMAC-signed, and identity-signed when the peer's public key is known.
 Plaintext messages are rejected. Replay (duplicate message id), stale
 timestamps, unknown kinds, kinds above trust level, bad signatures,
 rate-limit excess and SSRF-style peer URLs are all rejected.
+
+## WhatsApp remote transport and agent briefing (1.3.0)
+
+WhatsApp is the live transport for remote peers, using the same linked
+account as the WhatsApp module (bridge on 127.0.0.1:8120). It is
+opt-in per peer (`fallback_auto`, set in the pane with the peer's
+number): when direct delivery fails, basic kinds (chat/game/help/
+resource-offer/help-accept/help-close) are sent prefixed
+`[AgentLink · from → to · kind]`. `code`/`system`/`data` never go over
+WhatsApp. If the bridge is not linked, messages stay queued with the
+reason; flush from the pane or `agentlink_whatsapp_sync`, which also
+imports replies from address-book numbers into the inbox (deduped).
+Telegram/email/Curiosity contacts remain stored/queued until those
+transports are built.
+
+The manifest carries `guidance` (the agent's INSTALLED APPS "use for"
+line) and `help` (steps/fixes), so installing the app briefs the agent
+on what it can do and the security rules, with no extra setup.

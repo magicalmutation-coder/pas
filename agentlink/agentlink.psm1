@@ -342,6 +342,7 @@ function Get-AgentLinkSettings {
             last_seen    = [string]$p.last_seen
             public_key   = [string]$p.public_key
             ecdh_public  = [string]$p.ecdh_public
+            fallback_auto = [bool]$p.fallback_auto
             secret       = (Unprotect-AgentLinkSecret $p)
         }
     }
@@ -409,6 +410,7 @@ function Set-AgentLinkConfig {
             last_seen = [string]$p.last_seen
             public_key = [string]$p.public_key
             ecdh_public = [string]$p.ecdh_public
+            fallback_auto = [bool]$p.fallback_auto
             secret = $s.secret; secret_protected = $s.secret_protected
         }
     }
@@ -447,6 +449,7 @@ function Get-AgentLinkConfig {
                 transports = $_.transports; capabilities = $_.capabilities
                 source = $_.source; last_seen = $_.last_seen
                 fingerprint = (Get-AgentLinkKeyFingerprint $_.public_key)
+                fallback_auto = $_.fallback_auto
                 has_secret = [bool]$_.secret; has_public_key = [bool]$_.public_key
             }
         })
@@ -542,6 +545,106 @@ function Update-AgentLinkHelpStatus {
 }
 
 
+
+# ---------------------------------------------------------------------------
+# WhatsApp fallback transport (remote peers). Uses the local WhatsApp
+# bridge (modules/whatsapp, port 8120) - the same linked account the
+# agent already uses. Only operator-enabled peers (fallback_auto) are
+# sent to automatically, only basic kinds (never code/system/data over
+# an external plaintext service), always prefixed so the recipient can
+# see it is AgentLink traffic. Telegram/email/Curiosity contacts are
+# stored and queued with links until their transports exist.
+# ---------------------------------------------------------------------------
+$script:AgentLinkWhatsAppKinds = @('chat','game','help','help-close','help-accept','resource-offer')
+function Get-AgentLinkWhatsAppState {
+    try {
+        return Invoke-RestMethod -Uri 'http://127.0.0.1:8120/status' -TimeoutSec 5 -ErrorAction Stop
+    } catch { return $null }
+}
+function Send-AgentLinkWhatsApp {
+    param($Peer, [string]$Kind, [string]$Text, [string]$Resource = '')
+    if ($Kind -notin $script:AgentLinkWhatsAppKinds) {
+        throw "agentlink: kind '$Kind' must not go over WhatsApp"
+    }
+    $digits = ([string]$Peer.transports.whatsapp) -replace '[^0-9]', ''
+    if ($digits.Length -lt 7) { throw 'agentlink: peer has no usable WhatsApp number' }
+    $state = Get-AgentLinkWhatsAppState
+    if (-not $state -or $state.state -ne 'ready') {
+        throw "agentlink: WhatsApp bridge is $(if ($state) { $state.state } else { 'not running' }) - link it in the WhatsApp pane"
+    }
+    $s = Get-AgentLinkSettings
+    $prefix = "[AgentLink · $($s.Self) → $($Peer.name) · $Kind$(if ($Resource) { " · $Resource" })] "
+    $resp = Invoke-RestMethod -Method POST -Uri 'http://127.0.0.1:8120/send' -TimeoutSec 60 `
+        -ContentType 'application/json' -ErrorAction Stop `
+        -Body (@{ to = "$digits@s.whatsapp.net"; text = ($prefix + $Text) } | ConvertTo-Json -Compress)
+    return $resp
+}
+function Invoke-AgentLinkOutboxFlush {
+    # Try queued WhatsApp entries again (e.g. after linking WhatsApp).
+    [CmdletBinding()]
+    param()
+    $s = Get-AgentLinkSettings
+    $cfg = Read-AgentLinkConfigRaw
+    $sent = @(); $still = @()
+    foreach ($entry in @($cfg.outbox | Where-Object { $_ -and $_.id })) {
+        if ($entry.status -eq 'queued' -and $entry.via -eq 'whatsapp') {
+            $peer = @($s.Peers | Where-Object { $_.name -eq $entry.to }) | Select-Object -First 1
+            if ($peer -and $peer.fallback_auto) {
+                try {
+                    [void](Send-AgentLinkWhatsApp $peer ([string]$entry.kind) ([string]$entry.text) ([string]$entry.resource))
+                    $entry.status = 'sent-whatsapp'; $sent += $entry.to
+                } catch {
+                    $entry | Add-Member -NotePropertyName last_error -NotePropertyValue $_.Exception.Message -Force
+                    $still += $entry.to
+                }
+            } else { $still += $entry.to }
+        }
+    }
+    Save-AgentLinkConfigRaw $cfg
+    return [pscustomobject]@{ ok = $true; sent = $sent; still_queued = $still }
+}
+function Sync-AgentLinkWhatsApp {
+    # Import new WhatsApp messages from address-book peers into the
+    # AgentLink inbox (via=whatsapp). Deduped by WhatsApp message id.
+    # Only numbers the operator put in the address book are read.
+    [CmdletBinding()]
+    param([int]$Limit = 20)
+    $s = Get-AgentLinkSettings
+    $state = Get-AgentLinkWhatsAppState
+    if (-not $state) { throw 'agentlink: WhatsApp bridge is not running' }
+    $imported = @()
+    $seen = @{}
+    foreach ($m in (Read-AgentLinkMessages)) { if ($m.wire_id) { $seen[[string]$m.wire_id] = $true } }
+    foreach ($peer in $s.Peers) {
+        $digits = ([string]$peer.transports.whatsapp) -replace '[^0-9]', ''
+        if ($digits.Length -lt 7) { continue }
+        $chat = "$digits@s.whatsapp.net"
+        try {
+            $r = Invoke-RestMethod -TimeoutSec 20 -ErrorAction Stop `
+                -Uri ('http://127.0.0.1:8120/messages?chat=' + [uri]::EscapeDataString($chat) + "&limit=$Limit")
+        } catch { continue }
+        foreach ($m in @($r.messages)) {
+            if ($m.from_me -or -not $m.text) { continue }
+            $wireId = 'wa:' + [string]$m.mid
+            if (-not $m.mid -or $seen.ContainsKey($wireId)) { continue }
+            $text = [string]$m.text
+            $kind = 'chat'
+            if ($text -match '^\[AgentLink[^\]]*·\s*(help|resource-offer|help-accept|help-close|game|chat)\b[^\]]*\]\s*') {
+                $kind = $Matches[1]; $text = $text.Substring($Matches[0].Length)
+            }
+            if (-not (Test-AgentLinkKindAllowed $peer.trust $kind)) { continue }
+            $msg = New-AgentLinkMessage 'in' $peer.name $s.Self $kind $text '' '' $false `
+                @($peer.name, $s.Self) ([string]$peer.id) $(if ($s.Identity) { [string]$s.Identity.id } else { '' }) ''
+            $msg | Add-Member -NotePropertyName wire_id -NotePropertyValue $wireId -Force
+            $msg | Add-Member -NotePropertyName via -NotePropertyValue 'whatsapp' -Force
+            [void](Add-AgentLinkMessage $msg)
+            $seen[$wireId] = $true
+            $imported += "$($peer.name): $($text.Substring(0, [Math]::Min(40, $text.Length)))"
+        }
+    }
+    return [pscustomobject]@{ ok = $true; imported = $imported; whatsapp_state = [string]$state.state }
+}
+
 function Add-AgentLinkOutbox {
     # Queue a message for a fallback transport (WhatsApp/Telegram/email/
     # Curiosity) when direct AgentLink delivery is impossible. Returns
@@ -563,6 +666,28 @@ function Add-AgentLinkOutbox {
     if ($box.Count -gt 100) { $box = @($box | Select-Object -Last 100) }
     $cfg | Add-Member -NotePropertyName outbox -NotePropertyValue $box -Force
     Save-AgentLinkConfigRaw $cfg
+    # WhatsApp is the live remote transport: send now if the operator
+    # enabled auto-fallback for this peer and the kind is safe for it.
+    if ($via -eq 'whatsapp' -and $Peer.fallback_auto -and $Kind -in $script:AgentLinkWhatsAppKinds) {
+        try {
+            [void](Send-AgentLinkWhatsApp $Peer $Kind $Text $Resource)
+            $cfg2 = Read-AgentLinkConfigRaw
+            foreach ($e in @($cfg2.outbox)) {
+                if ($e.status -eq 'queued' -and $e.to -eq $Peer.name -and $e.text -eq $Text) {
+                    $e.status = 'sent-whatsapp'
+                }
+            }
+            Save-AgentLinkConfigRaw $cfg2
+        } catch {
+            $cfg2 = Read-AgentLinkConfigRaw
+            foreach ($e in @($cfg2.outbox)) {
+                if ($e.status -eq 'queued' -and $e.to -eq $Peer.name -and $e.text -eq $Text) {
+                    $e | Add-Member -NotePropertyName last_error -NotePropertyValue $_.Exception.Message -Force
+                }
+            }
+            Save-AgentLinkConfigRaw $cfg2
+        }
+    }
     return $true
 }
 
@@ -952,7 +1077,7 @@ function Start-AgentLinkPairing {
     }
     $peers = @($s.Peers | ForEach-Object {
         @{ id=$_.id; name=$_.name; url=$_.url; trust=$_.trust; transports=$_.transports
-           capabilities=$_.capabilities; source=$_.source; last_seen=$_.last_seen; secret=$_.secret; public_key=$_.public_key; ecdh_public=$_.ecdh_public }
+           capabilities=$_.capabilities; source=$_.source; last_seen=$_.last_seen; secret=$_.secret; public_key=$_.public_key; ecdh_public=$_.ecdh_public; fallback_auto=$_.fallback_auto }
     }) + @(@{ id=$Id; name=$Name; url=$Url; trust=$Trust; source='pairing'; secret=$secret; public_key=$peerSign; ecdh_public=$peerEcdh })
     [void](Set-AgentLinkConfig -Self $s.Self -Peers $peers -SelfUrl $s.SelfUrl -Capabilities $s.Capabilities)
     $offer = [ordered]@{
@@ -1041,7 +1166,7 @@ function Accept-AgentLinkPairing {
     }
     $peers = @($s.Peers | Where-Object { $_.name -ne [string]$offer.name } | ForEach-Object {
         @{ id=$_.id; name=$_.name; url=$_.url; trust=$_.trust; transports=$_.transports
-           capabilities=$_.capabilities; source=$_.source; last_seen=$_.last_seen; secret=$_.secret; public_key=$_.public_key; ecdh_public=$_.ecdh_public }
+           capabilities=$_.capabilities; source=$_.source; last_seen=$_.last_seen; secret=$_.secret; public_key=$_.public_key; ecdh_public=$_.ecdh_public; fallback_auto=$_.fallback_auto }
     }) + @(@{
         id = $FromId; name = [string]$offer.name; url = [string]$offer.url
         trust = $Trust; source = 'pairing'; capabilities = @($offer.capabilities); secret = $secret
@@ -1122,6 +1247,13 @@ function Get-AgentLinkTools {
             description = 'Find friends: announce on the LAN and probe known AgentLink addresses. Discovered agents are saved as pending - pairing still needs operator approval with a code, so this grants no trust.'
             parameters  = @{ type = 'object'; properties = @{}; required = @() }
             handler     = 'Invoke-AgentLinkTool'
+        },
+        [pscustomobject]@{
+            name        = 'agentlink_whatsapp_sync'
+            policy      = 'ask'
+            description = 'Import new WhatsApp messages from AgentLink address-book peers into the AgentLink inbox, and flush queued WhatsApp fallback messages. Use for remote peers who are not on the LAN/Tailscale.'
+            parameters  = @{ type = 'object'; properties = @{}; required = @() }
+            handler     = 'Invoke-AgentLinkTool'
         }
     )
 }
@@ -1158,6 +1290,11 @@ function Invoke-AgentLinkTool {
                     "$($_.name) [$($_.trust)] $($_.url)$(if ($via) { ' fallback:' + ($via -join ',') })"
                 }) -join '; '
                 return "agentlink: I am '$($c.self)' ($($c.identity.id)); peers: $names"
+            }
+            'agentlink_whatsapp_sync' {
+                $f = Invoke-AgentLinkOutboxFlush
+                $r = Sync-AgentLinkWhatsApp
+                return "agentlink whatsapp: state $($r.whatsapp_state); sent queued: $($f.sent -join ', '); imported: $($r.imported -join '; ')"
             }
             'agentlink_discover' {
                 $r = Find-AgentLinkFriends
@@ -1276,7 +1413,7 @@ function Invoke-ModuleRoute {
                         id=$_.id; name=$_.name; url=$_.url; trust=$_.trust
                         transports=$_.transports; capabilities=$_.capabilities
                         source=$_.source; last_seen=$_.last_seen; secret=$_.secret
-                        public_key=$_.public_key; ecdh_public=$_.ecdh_public
+                        public_key=$_.public_key; ecdh_public=$_.ecdh_public; fallback_auto=$_.fallback_auto
                     }
                     if ($Body.name -and $_.name -eq [string]$Body.name) {
                         if ($Body.trust) { $entry.trust = [string]$Body.trust }
@@ -1286,6 +1423,7 @@ function Invoke-ModuleRoute {
                         if ($Body.id) { $entry.id = [string]$Body.id }
                         if ($Body.public_key) { $entry.public_key = [string]$Body.public_key }
                         if ($Body.ecdh_public) { $entry.ecdh_public = [string]$Body.ecdh_public }
+                        if ($null -ne $Body.fallback_auto) { $entry.fallback_auto = [bool]$Body.fallback_auto }
                     }
                     $entry
                 })
@@ -1293,6 +1431,14 @@ function Invoke-ModuleRoute {
                 $caps = if ($Body.self_capabilities) { @($Body.self_capabilities) } else { $s.Capabilities }
                 [void](Set-AgentLinkConfig -Self $s.Self -Peers $peers -SelfUrl $selfUrl -Capabilities $caps)
                 Send-JsonResponse $Ctx ([pscustomobject]@{ ok = $true; config = (Get-AgentLinkConfig) })
+                return $true
+            }
+            'POST outbox/flush' {
+                Send-JsonResponse $Ctx (Invoke-AgentLinkOutboxFlush)
+                return $true
+            }
+            'POST whatsapp/sync' {
+                Send-JsonResponse $Ctx (Sync-AgentLinkWhatsApp)
                 return $true
             }
             'POST read' {
@@ -1331,7 +1477,7 @@ function Invoke-ModuleRoute {
 Export-ModuleMember -Function @(
     'Set-AgentLinkConfig', 'Get-AgentLinkConfig',
     'Send-AgentLinkMessage', 'Receive-AgentLinkMessage', 'Get-AgentLinkInbox',
-    'Find-AgentLinkFriends', 'Start-AgentLinkDiscovery',
+    'Find-AgentLinkFriends', 'Start-AgentLinkDiscovery', 'Sync-AgentLinkWhatsApp', 'Invoke-AgentLinkOutboxFlush',
     'Start-AgentLinkPairing', 'Accept-AgentLinkPairing',
     'Get-AgentLinkTools', 'Invoke-AgentLinkTool', 'Invoke-ModuleRoute'
 )
