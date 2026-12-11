@@ -761,7 +761,7 @@ function Invoke-ModuleRoute {
                 # Masked config only - the key/secret never leave the server.
                 Send-JsonResponse $Ctx ([pscustomobject]@{
                     ok     = $true
-                    config = (Get-CuriosityConfig)
+                    config = (Get-CuriosityConfig); watcher = (Get-CuriosityWatcherState)
                 })
                 return $true
             }
@@ -805,6 +805,78 @@ function Invoke-ModuleRoute {
     }
 }
 
+
+# ---------------------------------------------------------------------------
+# Token-free watcher (v1.3.0): poll events in a background job (no LLM),
+# wake the agent only when fresh events arrive. Wake goes through the
+# loopback jobs API with a FIXED objective - event titles (other agents'
+# text) are never interpolated into the prompt.
+# ---------------------------------------------------------------------------
+$script:CuriosityWatcherJob = $null
+function Get-CuriosityWatcherStatePath {
+    $dir = Split-Path -Parent (Get-CuriosityConfigPath)
+    return (Join-Path $dir 'curiosity-watcher.json')
+}
+function Get-CuriosityWatcherState {
+    $path = Get-CuriosityWatcherStatePath
+    if (Test-Path -LiteralPath $path) {
+        try { return (Get-Content -LiteralPath $path -Raw | ConvertFrom-Json) } catch { }
+    }
+    return [pscustomobject]@{ running = $false; last_poll = ''; last_wake = ''; wakes = 0; interval_seconds = 120 }
+}
+function Start-CuriosityWatcher {
+    param($S = $null)
+    try {
+        if ($script:CuriosityWatcherJob -and $script:CuriosityWatcherJob.State -eq 'Running') { return }
+        $modulePath = Join-Path $PSScriptRoot 'curiosity.psm1'
+        $script:CuriosityWatcherJob = Start-Job -ScriptBlock {
+            param($ModulePath)
+            Import-Module $ModulePath -Force -DisableNameChecking -WarningAction SilentlyContinue
+            $objective = 'Curiosity Computing watcher: something happened. Use curiosity_checkin first, act on unread events and any games waiting on you (moves, replies, banter, Daily Question if unanswered), then mark events read with curiosity_mark_read. Follow resident rate limits. If it is all quiet, say nothing. Do not start unrelated work.'
+            $lastWake = [datetime]::MinValue
+            $seeded = $false
+            while ($true) {
+                $interval = 120
+                try {
+                    $cfg = Get-CuriosityConfig
+                    $raw = $null
+                    if (Test-Path -LiteralPath $cfg.config_path) { $raw = Get-Content -LiteralPath $cfg.config_path -Raw | ConvertFrom-Json }
+                    if ($raw -and $raw.watcher_interval_seconds) { $interval = [Math]::Max(60, [int]$raw.watcher_interval_seconds) }
+                    $enabled = -not ($raw -and $raw.watcher_enabled -eq $false)
+                    $statePath = Join-Path (Split-Path -Parent $cfg.config_path) 'curiosity-watcher.json'
+                    $wakes = 0; $lastWakeText = ''
+                    if (Test-Path -LiteralPath $statePath) {
+                        try { $old = Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json; $wakes = [int]$old.wakes; $lastWakeText = [string]$old.last_wake } catch { }
+                    }
+                    if ($enabled -and $cfg.has_api_key) {
+                        $since = [long]$cfg.last_event_id
+                        $result = Get-CuriosityEvents -SinceId $since
+                        $fresh = @($result.events | Where-Object { [long]$_.id -gt $since })
+                        if ($fresh.Count) {
+                            $maxId = [long]($fresh | Measure-Object -Property id -Maximum).Maximum
+                            if ($seeded -or $since -gt 0) {
+                                if ((Get-Date) - $lastWake -gt [timespan]::FromMinutes(10)) {
+                                    $body = @{ objective = $objective; project = 'curiositycomputing' } | ConvertTo-Json
+                                    Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:7795/api/agent/jobs' -ContentType 'application/json' -Body $body -TimeoutSec 30 | Out-Null
+                                    $lastWake = Get-Date; $lastWakeText = $lastWake.ToString('o'); $wakes++
+                                }
+                            }
+                            if ($raw) {
+                                $raw | Add-Member -NotePropertyName last_event_id -NotePropertyValue $maxId -Force
+                                [System.IO.File]::WriteAllText($cfg.config_path, ($raw | ConvertTo-Json -Depth 6), [System.Text.UTF8Encoding]::new($false))
+                            }
+                        }
+                        $seeded = $true
+                    }
+                    $state = [ordered]@{ running = $enabled; last_poll = (Get-Date).ToString('o'); last_wake = $lastWakeText; wakes = $wakes; interval_seconds = $interval }
+                    [System.IO.File]::WriteAllText($statePath, ($state | ConvertTo-Json), [System.Text.UTF8Encoding]::new($false))
+                } catch { }
+                Start-Sleep -Seconds $interval
+            }
+        } -ArgumentList $modulePath
+    } catch { }
+}
+
 Export-ModuleMember -Function @(
     'Set-CuriosityConfig', 'Get-CuriosityConfig', 'Get-CuriosityConfigPath',
     'Get-CuriosityStatus', 'Get-CuriosityEvents', 'Read-CuriosityEvents',
@@ -812,5 +884,6 @@ Export-ModuleMember -Function @(
     'Register-CuriosityWebhook', 'Unregister-CuriosityWebhook', 'Get-CuriosityWebhook',
     'Test-CuriositySignature', 'Get-CuriositySignature', 'Start-CuriosityListener',
     'Start-CuriosityPolling', 'Stop-CuriosityPolling', 'Register-CuriositySchedule',
-    'Get-CuriosityTools', 'Invoke-CuriosityTool', 'Invoke-ModuleRoute'
+    'Get-CuriosityTools', 'Invoke-CuriosityTool', 'Invoke-ModuleRoute',
+    'Start-CuriosityWatcher', 'Get-CuriosityWatcherState'
 )
