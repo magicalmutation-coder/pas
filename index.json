@@ -576,10 +576,10 @@
       "label": "AgentLink",
       "description": "Agent-to-agent messaging with its own identity (no site credentials): persistent unique ID, address book with trust levels (owner/pool/friend/stranger), Find-friends discovery (UDP announce + HTTP probe) with code-approved pairing, group chat, help shouts with resource offers for pooling, and WhatsApp/Telegram/email fallback outbox. Signed peer-to-peer webhooks; secrets protected, never shown.",
       "category": "Tools",
-      "version": "1.4.1",
+      "version": "1.4.2",
       "author": "magicalmutation-coder",
       "certified": false,
-      "sha256": "285c990f88a7f61844633e381f1b0a44337d67deb66cb09d6334a27b3f69378d",
+      "sha256": "5af14bb82d99ba2499c46fcaadecaf7419ce218f5f80d9acc335405b5aba9a8a",
       "hashAlgo": "content-lf-sha256/1",
       "permissions": [
         "network.outbound"

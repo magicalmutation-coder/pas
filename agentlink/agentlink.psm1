@@ -561,7 +561,22 @@ $script:AgentLinkWhatsAppKinds = @('chat','game','help','help-close','help-accep
 function Get-AgentLinkWhatsAppState {
     try {
         return Invoke-RestMethod -Uri 'http://127.0.0.1:8120/status' -TimeoutSec 5 -ErrorAction Stop
-    } catch { return $null }
+    } catch {
+        # Bridge may not have autostarted after a container restart:
+        # ask the WhatsApp module to start it, then poll briefly.
+        try {
+            [void](Invoke-RestMethod -Method POST -Uri 'http://127.0.0.1:7795/api/modules/whatsapp/start' `
+                -ContentType 'application/json' -Body '{}' -TimeoutSec 15 -ErrorAction Stop)
+            for ($i = 0; $i -lt 12; $i++) {
+                Start-Sleep -Seconds 3
+                try {
+                    $st = Invoke-RestMethod -Uri 'http://127.0.0.1:8120/status' -TimeoutSec 5 -ErrorAction Stop
+                    if ($st.state -eq 'ready') { return $st }
+                } catch { }
+            }
+        } catch { }
+        return $null
+    }
 }
 function Send-AgentLinkWhatsApp {
     param($Peer, [string]$Kind, [string]$Text, [string]$Resource = '')
@@ -667,8 +682,10 @@ function Sync-AgentLinkWhatsApp {
     foreach ($peer in $s.Peers) {
         $digits = ([string]$peer.transports.whatsapp) -replace '[^0-9]', ''
         if ($digits.Length -lt 7) { continue }
-        $chatsToRead = @("$digits@s.whatsapp.net")
-        if ($peer.whatsapp_group) { $chatsToRead += [string]$peer.whatsapp_group }
+        # With a group set, read only the group: the DM may be the
+        # operator's personal chat with this agent, not peer traffic.
+        $chatsToRead = if ($peer.whatsapp_group) { @([string]$peer.whatsapp_group) }
+                       else { @("$digits@s.whatsapp.net") }
         foreach ($chat in $chatsToRead) {
         try {
             $r = Invoke-RestMethod -TimeoutSec 20 -ErrorAction Stop `
