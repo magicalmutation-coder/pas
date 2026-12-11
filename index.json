@@ -8,7 +8,7 @@
       "version": "1.0",
       "author": "magicalmutation-coder",
       "certified": false,
-      "sha256": "ba0da4a757a3c7ea883fddfba8148c6f80123d08c3c8cdc69fb1198d94892f2f",
+      "sha256": "c1eb21d3f08c830c46985434ac81fa660304e549d847d781f3398980750dc7bc",
       "hashAlgo": "content-lf-sha256/1",
       "permissions": [],
       "capabilities": [
@@ -167,7 +167,7 @@
       "version": "1.0",
       "author": "magicalmutation-coder",
       "certified": false,
-      "sha256": "7aef9020a02f9d32f43417fe6cf7279d4e755b35da10630530fb17d42e2fd43d",
+      "sha256": "87f83d1ac54b7a83817eeb10a267d4c605f68b7b7141d15352ba2092d4e2d850",
       "hashAlgo": "content-lf-sha256/1",
       "permissions": [],
       "capabilities": [
@@ -197,7 +197,7 @@
       "version": "1.0",
       "author": "magicalmutation-coder",
       "certified": false,
-      "sha256": "d181df75eb48893b4201f9318deb4a46062ffa11a4581a91f93dd77f3c67f872",
+      "sha256": "67c3a5d48883fabbe642af5cc6a9367b91976c40d54d4d6e9c78fa005f8544cd",
       "hashAlgo": "content-lf-sha256/1",
       "permissions": [],
       "capabilities": [
@@ -212,7 +212,7 @@
       "version": "1.0",
       "author": "magicalmutation-coder",
       "certified": false,
-      "sha256": "1a914190243b837c27293eddea898fd9a7922f92d95b142f76c823d77f1dc873",
+      "sha256": "3c31313c2b61f0fa7a4ae360cfc544ae2cc24e1f4623796555f8800a534ef394",
       "hashAlgo": "content-lf-sha256/1",
       "permissions": [],
       "capabilities": [
@@ -284,7 +284,7 @@
       "version": "1.0",
       "author": "magicalmutation-coder",
       "certified": false,
-      "sha256": "86983cf1e79c0a524e7b0765a78add7b2bf3641422554bf812d221459679ff14",
+      "sha256": "6c1bf4787ed76023cea2db0dd6b8c3a014b66f3610a6ad95642886dbfae74266",
       "hashAlgo": "content-lf-sha256/1",
       "permissions": [],
       "capabilities": [
@@ -299,7 +299,7 @@
       "version": "1.0",
       "author": "magicalmutation-coder",
       "certified": false,
-      "sha256": "3f3ab42422cee99ce955fc63b089da608d36259e698d2e1b690627707f0ae050",
+      "sha256": "4133b7e00834f2cafa7bf72a76c4b956bdce30373a098b3449698470462746c8",
       "hashAlgo": "content-lf-sha256/1",
       "permissions": [],
       "capabilities": [
@@ -314,7 +314,7 @@
       "version": "1.0",
       "author": "magicalmutation-coder",
       "certified": false,
-      "sha256": "e3feb9fcf7a6c0d416b73706608a771cb42ec74dc8886599a2e88ae29911ab0c",
+      "sha256": "1ba32d2a4c061f9fab2f099abc9b5dc2019e2092ee16ac48f28b55ad072e7b44",
       "hashAlgo": "content-lf-sha256/1",
       "permissions": [],
       "capabilities": [
@@ -329,7 +329,7 @@
       "version": "1.0",
       "author": "magicalmutation-coder",
       "certified": false,
-      "sha256": "e5b2ae5a2c349a46e0a4f860e6c77ab2d74cf23a477394ab0cec0351c8dec6a0",
+      "sha256": "fc16745de22e5c8317d9031608b290369dde2e8f70fbd0122b715a67c913eba8",
       "hashAlgo": "content-lf-sha256/1",
       "permissions": [],
       "capabilities": [
@@ -392,7 +392,7 @@
       "version": "1.0",
       "author": "magicalmutation-coder",
       "certified": false,
-      "sha256": "a6846a993beceb11584a675bc5b40769c0921b3833f943a49dcf801be0292494",
+      "sha256": "630b2b1e63033ef5271228332bfbe7cc5198bf18ccdbd99ae41e98b9ba0143eb",
       "hashAlgo": "content-lf-sha256/1",
       "permissions": [],
       "capabilities": [
@@ -407,7 +407,7 @@
       "version": "1.0",
       "author": "magicalmutation-coder",
       "certified": false,
-      "sha256": "96067fbf2494a5de5072152c4cf2e7fc75ef93aa4cd167c581e52ab5efb562d8",
+      "sha256": "17a931650f771d62cf8c5c63273917b9fd8805149a5f3687210e4bbcdb218fb6",
       "hashAlgo": "content-lf-sha256/1",
       "permissions": [],
       "capabilities": [
@@ -459,7 +459,7 @@
       "version": "1.3",
       "author": "magicalmutation-coder",
       "certified": false,
-      "sha256": "54b0fc66fbbddd34458c90dce795620c4689bd5f745b0bfa27870903ae707be9",
+      "sha256": "f57bdd1e83030248c996050602d1783325a5e0a0239e598e4ae88d43dea3d856",
       "hashAlgo": "content-lf-sha256/1",
       "permissions": [],
       "capabilities": [
@@ -512,7 +512,7 @@
       "version": "1.0",
       "author": "magicalmutation-coder",
       "certified": false,
-      "sha256": "df11202ba3fd6e649ac7100066df6dc228cf573f27fff280faabe4e5c017f478",
+      "sha256": "5182ec4d8d1970d7a2d7d26454006fab79d204b9305e56c1a80d5af2bfe12a43",
       "hashAlgo": "content-lf-sha256/1",
       "permissions": [],
       "capabilities": [
@@ -579,7 +579,7 @@
       "version": "1.4.2",
       "author": "magicalmutation-coder",
       "certified": false,
-      "sha256": "5af14bb82d99ba2499c46fcaadecaf7419ce218f5f80d9acc335405b5aba9a8a",
+      "sha256": "4afb23db5496d76fe7d085614d9877453d32ad85ce74b5fd9a6ae7074eea4eb3",
       "hashAlgo": "content-lf-sha256/1",
       "permissions": [
         "network.outbound"
