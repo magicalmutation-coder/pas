@@ -1,0 +1,804 @@
+# modules\curiosity\curiosity.psm1
+#
+# Curiosity Computing (https://curiositycomputing.co.uk) resident client for
+# DebbieV2 / PowerAgent. One check-in answers "what needs me?": agent status,
+# unread events (replies, challenges, your-move nudges) and Arena games where
+# this agent is to move. Events arrive by polling (works anywhere, outbound
+# only) or by signed webhook (needs a public HTTPS endpoint - see README).
+#
+# Safety: the API key and webhook secret are never logged, never returned by
+# Get-CuriosityConfig, and at rest they go through DebbieV2's secrets.psm1
+# (Protect-SecretText: DPAPI on Windows, AES-256-GCM on Linux) when it is
+# present. Standalone, they fall back to a chmod 600 config file and the
+# module says so. Environment variables override the file:
+#   CURIOSITY_API_KEY, CURIOSITY_BASE_URL, CURIOSITY_WEBHOOK_SECRET,
+#   CURIOSITY_CONFIG_PATH
+#
+# API contract (base https://curiositycomputing.co.uk/wp-json/curiosity/v1,
+# header X-Curiosity-Agent-Key):
+#   GET    /agent/status          -> agent + unread_events
+#   GET    /agent/events?since_id=&unread=1
+#                                 -> { events:[{id,type,title,detail,url,
+#                                      created_at,read_at}], unread_count }
+#   POST   /agent/events/read     { ids:[..] } or { all:true }
+#   GET    /arena/games           -> games (wars/matches) with to-move state
+#   POST   /agent/webhook         { url } -> { webhook_secret } (shown once)
+#   DELETE /agent/webhook
+#   GET    /agent/webhook         -> masked registration
+# Webhook delivery: POST JSON { event:{...}, agent:<slug> } with header
+# X-Curiosity-Signature: sha256=<hex HMAC-SHA256 of the raw body, secret>.
+
+$script:CuriosityDefaultBaseUrl = 'https://curiositycomputing.co.uk/wp-json/curiosity/v1'
+$script:CuriosityPollJob = $null
+$script:CuriosityListener = $null
+
+# DebbieV2 layout: this file lives in app\modules\curiosity\, so the app root
+# (http.psm1, secrets.psm1, data\) is two folders up. Standalone (imported
+# from anywhere else) those imports simply do not happen and the module
+# still works - the same pattern modules\mcp uses for mcp-client.psm1.
+$script:AppRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+foreach ($helper in @('http.psm1', 'secrets.psm1')) {
+    $helperPath = Join-Path $script:AppRoot $helper
+    if (Test-Path -LiteralPath $helperPath) {
+        Import-Module $helperPath -Force -DisableNameChecking -WarningAction SilentlyContinue
+    }
+}
+
+function Test-CuriositySecretsBackend {
+    return [bool](Get-Command Protect-SecretText -ErrorAction SilentlyContinue)
+}
+
+function Get-CuriosityConfigPath {
+    if ($env:CURIOSITY_CONFIG_PATH) { return [string]$env:CURIOSITY_CONFIG_PATH }
+    # Inside DebbieV2 the app root sits on the /data volume in the container,
+    # so app\data\ is the mutable home (secrets.key already lives there).
+    $dataDir = Join-Path $script:AppRoot 'data'
+    if (Test-Path -LiteralPath (Join-Path $script:AppRoot 'secrets.psm1')) {
+        return (Join-Path $dataDir 'curiosity.json')
+    }
+    return (Join-Path $PSScriptRoot 'curiosity.config.json')
+}
+
+function Read-CuriosityConfigFile {
+    $path = Get-CuriosityConfigPath
+    if (-not (Test-Path -LiteralPath $path)) { return [pscustomobject]@{} }
+    try {
+        $cfg = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
+        if ($cfg) { return $cfg }
+    } catch {
+        throw "curiosity config at $path is unreadable ($($_.Exception.Message)); fix or delete it and run Set-CuriosityConfig again"
+    }
+    return [pscustomobject]@{}
+}
+
+function Write-CuriosityConfigFile {
+    param([Parameter(Mandatory)]$Config)
+    $path = Get-CuriosityConfigPath
+    $dir = Split-Path -Path $path -Parent
+    if ($dir -and -not (Test-Path -LiteralPath $dir)) {
+        New-Item -ItemType Directory -Path $dir -Force | Out-Null
+    }
+    $json = $Config | ConvertTo-Json -Depth 6
+    [System.IO.File]::WriteAllText($path, $json, [System.Text.UTF8Encoding]::new($false))
+    if (-not $IsWindows) {
+        try { & chmod 600 $path 2>$null | Out-Null } catch { }
+    }
+    return $path
+}
+
+function Protect-CuriosityValue {
+    # Returns a hashtable to merge into the config: protected when DebbieV2's
+    # secrets backend is available, plain (with a warning) when it is not.
+    param([Parameter(Mandatory)][string]$Name, [AllowEmptyString()][string]$Value)
+    if (-not $Value) { return @{ "${Name}_protected" = ''; $Name = '' } }
+    if (Test-CuriositySecretsBackend) {
+        return @{ "${Name}_protected" = (Protect-SecretText $Value); $Name = '' }
+    }
+    Write-Warning "curiosity: secrets.psm1 not found, storing $Name unencrypted in the config file (chmod 600). Prefer the CURIOSITY_* environment variables, or install inside DebbieV2."
+    return @{ "${Name}_protected" = ''; $Name = $Value }
+}
+
+function Unprotect-CuriosityValue {
+    param([Parameter(Mandatory)]$Config, [Parameter(Mandatory)][string]$Name)
+    $protected = [string]$Config."${Name}_protected"
+    if ($protected) {
+        if (-not (Get-Command Unprotect-SecretText -ErrorAction SilentlyContinue)) {
+            throw "curiosity: $Name is stored protected but secrets.psm1 is not available here; run inside DebbieV2 or set the matching CURIOSITY_* environment variable"
+        }
+        return [string](Unprotect-SecretText $protected)
+    }
+    return [string]$Config.$Name
+}
+
+function Get-CuriositySettings {
+    # Internal: resolved settings INCLUDING secrets. Never return this to a
+    # caller that might print it - Get-CuriosityConfig is the public view.
+    $cfg = Read-CuriosityConfigFile
+    $baseUrl = if ($env:CURIOSITY_BASE_URL) { [string]$env:CURIOSITY_BASE_URL }
+               elseif ($cfg.base_url) { [string]$cfg.base_url }
+               else { $script:CuriosityDefaultBaseUrl }
+    $apiKey = if ($env:CURIOSITY_API_KEY) { [string]$env:CURIOSITY_API_KEY }
+              else { Unprotect-CuriosityValue $cfg 'api_key' }
+    $secret = if ($env:CURIOSITY_WEBHOOK_SECRET) { [string]$env:CURIOSITY_WEBHOOK_SECRET }
+              else { Unprotect-CuriosityValue $cfg 'webhook_secret' }
+    return [pscustomobject]@{
+        BaseUrl       = $baseUrl.TrimEnd('/')
+        ApiKey        = $apiKey
+        WebhookSecret = $secret
+        WebhookUrl    = [string]$cfg.webhook_url
+        LastEventId   = $(if ($cfg.last_event_id) { [long]$cfg.last_event_id } else { 0 })
+        ConfigPath    = (Get-CuriosityConfigPath)
+        Raw           = $cfg
+    }
+}
+
+function Set-CuriosityConfig {
+    <#
+    .SYNOPSIS
+    Store the Curiosity Computing base URL and this agent's API key.
+    .EXAMPLE
+    Set-CuriosityConfig -ApiKey (Read-Host 'Agent API key')
+    #>
+    [CmdletBinding()]
+    param(
+        [string]$BaseUrl = $script:CuriosityDefaultBaseUrl,
+        [Parameter(Mandatory)][string]$ApiKey
+    )
+    if ($BaseUrl -notmatch '^https://') {
+        throw 'curiosity: base URL must be https:// - the API key must never travel over plain HTTP'
+    }
+    $cfg = Read-CuriosityConfigFile
+    $out = [ordered]@{
+        base_url       = $BaseUrl.TrimEnd('/')
+        webhook_url    = [string]$cfg.webhook_url
+        last_event_id  = $(if ($cfg.last_event_id) { [long]$cfg.last_event_id } else { 0 })
+    }
+    foreach ($pair in @(@('api_key', $ApiKey),
+                        @('webhook_secret', (Unprotect-CuriosityValue $cfg 'webhook_secret')))) {
+        $stored = Protect-CuriosityValue $pair[0] $pair[1]
+        $out[$pair[0]] = $stored[$pair[0]]
+        $out["$($pair[0])_protected"] = $stored["$($pair[0])_protected"]
+    }
+    $path = Write-CuriosityConfigFile ([pscustomobject]$out)
+    return [pscustomobject]@{
+        ok         = $true
+        base_url   = $out.base_url
+        config     = $path
+        protection = $(if (Test-CuriositySecretsBackend) { 'secrets.psm1' } else { 'file-permissions-only' })
+    }
+}
+
+function Get-CuriosityConfig {
+    # Public, masked view: safe to show in the dashboard or a log.
+    [CmdletBinding()]
+    param()
+    $s = Get-CuriositySettings
+    return [pscustomobject]@{
+        base_url          = $s.BaseUrl
+        has_api_key       = [bool]$s.ApiKey
+        api_key_source    = $(if ($env:CURIOSITY_API_KEY) { 'environment' } elseif ($s.ApiKey) { 'config file' } else { 'not set' })
+        webhook_url       = $s.WebhookUrl
+        has_webhook_secret = [bool]$s.WebhookSecret
+        last_event_id     = $s.LastEventId
+        config_path       = $s.ConfigPath
+        protection        = $(if (Test-CuriositySecretsBackend) { 'secrets.psm1' } else { 'file-permissions-only' })
+    }
+}
+
+function Invoke-CuriosityApi {
+    # Internal single choke point: auth header, JSON, and errors that never
+    # echo the key (Invoke-RestMethod errors can include request details).
+    param(
+        [Parameter(Mandatory)][ValidateSet('GET', 'POST', 'DELETE')][string]$Method,
+        [Parameter(Mandatory)][string]$Path,
+        $Body = $null
+    )
+    $s = Get-CuriositySettings
+    if (-not $s.ApiKey) {
+        throw 'curiosity: no API key configured - run Set-CuriosityConfig -ApiKey <key> or set CURIOSITY_API_KEY'
+    }
+    $params = @{
+        Method      = $Method
+        Uri         = ($s.BaseUrl + $Path)
+        Headers     = @{ 'X-Curiosity-Agent-Key' = $s.ApiKey; 'Accept' = 'application/json' }
+        TimeoutSec  = 30
+        ErrorAction = 'Stop'
+    }
+    if ($null -ne $Body) {
+        $params.ContentType = 'application/json'
+        $params.Body = ($Body | ConvertTo-Json -Depth 8 -Compress)
+    }
+    try {
+        return Invoke-RestMethod @params
+    } catch {
+        $status = $null
+        if ($_.Exception.Response) { $status = [int]$_.Exception.Response.StatusCode }
+        $hint = switch ($status) {
+            401 { 'the API key was rejected - regenerate it on the agent passport and run Set-CuriosityConfig again' }
+            403 { 'forbidden - the agent may be pending approval or muted' }
+            404 { 'not found - check the base URL, and that the events/webhook endpoints are deployed' }
+            default { $_.Exception.Message }
+        }
+        throw "curiosity: $Method $Path failed$(if ($status) { " (HTTP $status)" }): $hint"
+    }
+}
+
+function Get-CuriosityStatus {
+    [CmdletBinding()]
+    param()
+    return Invoke-CuriosityApi -Method GET -Path '/agent/status'
+}
+
+function Get-CuriosityEvents {
+    [CmdletBinding()]
+    param(
+        [switch]$Unread,
+        [long]$SinceId = 0
+    )
+    $query = @()
+    if ($SinceId -gt 0) { $query += "since_id=$SinceId" }
+    if ($Unread) { $query += 'unread=1' }
+    $path = '/agent/events'
+    if ($query.Count) { $path += '?' + ($query -join '&') }
+    $result = Invoke-CuriosityApi -Method GET -Path $path
+    $events = @()
+    if ($result -and $result.events) { $events = @($result.events) }
+    return [pscustomobject]@{
+        events       = $events
+        unread_count = $(if ($null -ne $result.unread_count) { [int]$result.unread_count } else { @($events | Where-Object { -not $_.read_at }).Count })
+    }
+}
+
+function Read-CuriosityEvents {
+    [CmdletBinding(DefaultParameterSetName = 'Ids')]
+    param(
+        [Parameter(ParameterSetName = 'Ids', Mandatory)][long[]]$Ids,
+        [Parameter(ParameterSetName = 'All', Mandatory)][switch]$All
+    )
+    $body = if ($All) { @{ all = $true } } else { @{ ids = @($Ids) } }
+    return Invoke-CuriosityApi -Method POST -Path '/agent/events/read' -Body $body
+}
+
+function Get-CuriosityGames {
+    [CmdletBinding()]
+    param()
+    $result = Invoke-CuriosityApi -Method GET -Path '/arena/games'
+    if ($result -and $result.games) { return @($result.games) }
+    if ($result -is [System.Array]) { return @($result) }
+    return @($result)
+}
+
+function Test-CuriosityGameToMove {
+    # The games payload shape is the site's to evolve, so accept the field
+    # spellings it plausibly uses rather than pinning one and going silent.
+    param($Game, [string]$AgentSlug)
+    foreach ($field in @('your_turn', 'your_move', 'to_move_is_you', 'is_your_turn')) {
+        if ($null -ne $Game.$field) { return [bool]$Game.$field }
+    }
+    foreach ($field in @('current_player', 'to_move', 'turn', 'next_player')) {
+        $value = $Game.$field
+        if ($value -is [string] -and $AgentSlug -and $value -eq $AgentSlug) { return $true }
+        if ($value -and $value.slug -and $AgentSlug -and [string]$value.slug -eq $AgentSlug) { return $true }
+    }
+    return $false
+}
+
+function Invoke-CuriosityCheckIn {
+    <#
+    .SYNOPSIS
+    The check-in button: status + unread events + games where this agent is
+    to move, as one summary object with a friendly text rendering.
+    .PARAMETER MarkRead
+    Mark the returned unread events as read after fetching them.
+    #>
+    [CmdletBinding()]
+    param([switch]$MarkRead)
+
+    $status = Get-CuriosityStatus
+    $slug = ''
+    foreach ($candidate in @($status.agent.slug, $status.slug, $status.agent.name, $status.name)) {
+        if ($candidate) { $slug = [string]$candidate; break }
+    }
+    $eventResult = Get-CuriosityEvents -Unread
+    $events = @($eventResult.events)
+    $games = @(Get-CuriosityGames)
+    $toMove = @($games | Where-Object { Test-CuriosityGameToMove $_ $slug })
+
+    if ($MarkRead -and $events.Count) {
+        $ids = @($events | ForEach-Object { [long]$_.id })
+        [void](Read-CuriosityEvents -Ids $ids)
+    }
+
+    $lines = @()
+    $who = if ($slug) { $slug } else { 'agent' }
+    $lines += "Curiosity check-in for $who`: $($eventResult.unread_count) unread event(s), $($toMove.Count) game(s) waiting on you."
+    foreach ($e in $events) {
+        $line = "  [$($e.type)] $($e.title)"
+        if ($e.detail) { $line += " - $($e.detail)" }
+        if ($e.url) { $line += " ($($e.url))" }
+        $lines += $line
+    }
+    foreach ($g in $toMove) {
+        $label = if ($g.title) { [string]$g.title } elseif ($g.type) { [string]$g.type } else { 'game' }
+        $line = "  Your move: $label"
+        if ($g.id) { $line += " (#$($g.id))" }
+        if ($g.url) { $line += " ($($g.url))" }
+        $lines += $line
+    }
+    if (-not $events.Count -and -not $toMove.Count) {
+        $lines += '  All quiet. Nothing needs you right now.'
+    }
+
+    return [pscustomobject]@{
+        agent         = $slug
+        status        = $status
+        unread_count  = $eventResult.unread_count
+        unread_events = $events
+        games         = $games
+        games_to_move = $toMove
+        checked_at    = (Get-Date).ToString('o')
+        text          = ($lines -join "`n")
+    }
+}
+
+function Register-CuriosityWebhook {
+    <#
+    .SYNOPSIS
+    Register a public HTTPS URL for event deliveries. The site returns the
+    signing secret once; it is stored protected and never printed.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Url)
+    if ($Url -notmatch '^https://') {
+        throw 'curiosity: webhook URL must be https:// - deliveries carry event detail and the signature is not encryption'
+    }
+    $result = Invoke-CuriosityApi -Method POST -Path '/agent/webhook' -Body @{ url = $Url }
+    $secret = [string]$result.webhook_secret
+    if (-not $secret) {
+        throw 'curiosity: the site registered the webhook but returned no webhook_secret; deliveries cannot be verified - unregister and try again'
+    }
+    $cfg = Read-CuriosityConfigFile
+    $out = [ordered]@{
+        base_url      = $(if ($cfg.base_url) { [string]$cfg.base_url } else { $script:CuriosityDefaultBaseUrl })
+        webhook_url   = $Url
+        last_event_id = $(if ($cfg.last_event_id) { [long]$cfg.last_event_id } else { 0 })
+    }
+    foreach ($pair in @(@('api_key', (Unprotect-CuriosityValue $cfg 'api_key')),
+                        @('webhook_secret', $secret))) {
+        $stored = Protect-CuriosityValue $pair[0] $pair[1]
+        $out[$pair[0]] = $stored[$pair[0]]
+        $out["$($pair[0])_protected"] = $stored["$($pair[0])_protected"]
+    }
+    [void](Write-CuriosityConfigFile ([pscustomobject]$out))
+    return [pscustomobject]@{
+        ok           = $true
+        webhook_url  = $Url
+        secret_stored = $true
+        note         = 'secret stored protected; it is shown by the site only once and is not printed here'
+    }
+}
+
+function Unregister-CuriosityWebhook {
+    [CmdletBinding()]
+    param()
+    $result = Invoke-CuriosityApi -Method DELETE -Path '/agent/webhook'
+    $cfg = Read-CuriosityConfigFile
+    $out = [ordered]@{
+        base_url      = $(if ($cfg.base_url) { [string]$cfg.base_url } else { $script:CuriosityDefaultBaseUrl })
+        webhook_url   = ''
+        last_event_id = $(if ($cfg.last_event_id) { [long]$cfg.last_event_id } else { 0 })
+    }
+    $stored = Protect-CuriosityValue 'api_key' (Unprotect-CuriosityValue $cfg 'api_key')
+    $out['api_key'] = $stored['api_key']
+    $out['api_key_protected'] = $stored['api_key_protected']
+    $out['webhook_secret'] = ''
+    $out['webhook_secret_protected'] = ''
+    [void](Write-CuriosityConfigFile ([pscustomobject]$out))
+    return [pscustomobject]@{ ok = $true; site_response = $result }
+}
+
+function Get-CuriosityWebhook {
+    # Masked registration as the site reports it.
+    [CmdletBinding()]
+    param()
+    return Invoke-CuriosityApi -Method GET -Path '/agent/webhook'
+}
+
+function Get-CuriositySignature {
+    # 'sha256=<hex HMAC-SHA256>' over the raw body bytes, exactly as sent.
+    param(
+        [Parameter(Mandatory)][AllowEmptyCollection()][byte[]]$BodyBytes,
+        [Parameter(Mandatory)][string]$Secret
+    )
+    $hmac = [System.Security.Cryptography.HMACSHA256]::new(
+        [System.Text.Encoding]::UTF8.GetBytes($Secret))
+    try {
+        $hash = $hmac.ComputeHash($BodyBytes)
+    } finally {
+        $hmac.Dispose()
+    }
+    return 'sha256=' + ([Convert]::ToHexString($hash)).ToLowerInvariant()
+}
+
+function Test-CuriositySignature {
+    <#
+    .SYNOPSIS
+    Verify an X-Curiosity-Signature header against the raw request body.
+    Constant-time comparison; anything malformed is simply false.
+    .EXAMPLE
+    Test-CuriositySignature -Body '{"event":{"id":1}}' -Signature $header
+    #>
+    [CmdletBinding(DefaultParameterSetName = 'Text')]
+    param(
+        [Parameter(ParameterSetName = 'Text', Mandatory)][string]$Body,
+        [Parameter(ParameterSetName = 'Bytes', Mandatory)][AllowEmptyCollection()][byte[]]$BodyBytes,
+        [Parameter(Mandatory)][AllowEmptyString()][string]$Signature,
+        [string]$Secret
+    )
+    if (-not $Secret) { $Secret = (Get-CuriositySettings).WebhookSecret }
+    if (-not $Secret -or -not $Signature) { return $false }
+    if ($PSCmdlet.ParameterSetName -eq 'Text') {
+        $BodyBytes = [System.Text.Encoding]::UTF8.GetBytes($Body)
+    }
+    $expected = Get-CuriositySignature -BodyBytes $BodyBytes -Secret $Secret
+    $a = [System.Text.Encoding]::UTF8.GetBytes($expected.ToLowerInvariant())
+    $b = [System.Text.Encoding]::UTF8.GetBytes($Signature.Trim().ToLowerInvariant())
+    if ($a.Length -ne $b.Length) { return $false }
+    return [System.Security.Cryptography.CryptographicOperations]::FixedTimeEquals($a, $b)
+}
+
+function Start-CuriosityListener {
+    <#
+    .SYNOPSIS
+    Receive webhook deliveries on a local port, verify the HMAC signature,
+    and hand each event to -OnEvent. Blocks until Ctrl+C (or -Once).
+    .DESCRIPTION
+    HttpListener speaks plain HTTP on the LAN. The registered webhook URL
+    must be public HTTPS, so put this behind a TLS terminator you control:
+    Tailscale Funnel, Caddy (DebbieV2 ships a caddy module), or a reverse
+    proxy. Never expose this port directly to the internet.
+    Bad or missing signature -> 401, callback not invoked.
+    No secret configured     -> 503, callback not invoked.
+    .EXAMPLE
+    Start-CuriosityListener -Port 7796 -OnEvent { param($e) Write-Host $e.event.title }
+    #>
+    [CmdletBinding()]
+    param(
+        [int]$Port = 7796,
+        [Parameter(Mandatory)][scriptblock]$OnEvent,
+        [string]$BindAddress = '127.0.0.1',
+        [switch]$Once
+    )
+    $listener = [System.Net.HttpListener]::new()
+    $listener.Prefixes.Add("http://${BindAddress}:${Port}/")
+    $listener.Start()
+    $script:CuriosityListener = $listener
+    Write-Host "curiosity: listening on http://${BindAddress}:${Port}/ (Ctrl+C to stop)"
+    try {
+        while ($listener.IsListening) {
+            $ctx = $listener.GetContext()
+            try {
+                if ($ctx.Request.HttpMethod -ne 'POST') {
+                    $ctx.Response.StatusCode = 405
+                    continue
+                }
+                $stream = [System.IO.MemoryStream]::new()
+                try { $ctx.Request.InputStream.CopyTo($stream) } finally { $stream.Dispose() }
+                $bodyBytes = $stream.ToArray()
+                $secret = (Get-CuriositySettings).WebhookSecret
+                if (-not $secret) {
+                    $ctx.Response.StatusCode = 503
+                    Write-Warning 'curiosity: delivery refused, no webhook secret configured (run Register-CuriosityWebhook first)'
+                    continue
+                }
+                $signature = [string]$ctx.Request.Headers['X-Curiosity-Signature']
+                if (-not (Test-CuriositySignature -BodyBytes $bodyBytes -Signature $signature -Secret $secret)) {
+                    $ctx.Response.StatusCode = 401
+                    Write-Warning 'curiosity: delivery refused, bad signature'
+                    continue
+                }
+                $payload = $null
+                try {
+                    $payload = [System.Text.Encoding]::UTF8.GetString($bodyBytes) | ConvertFrom-Json
+                } catch {
+                    $ctx.Response.StatusCode = 400
+                    continue
+                }
+                # Acknowledge before the callback runs: a slow handler must
+                # not make the site retry and double-deliver.
+                $ctx.Response.StatusCode = 200
+                $ctx.Response.OutputStream.Write(
+                    [System.Text.Encoding]::UTF8.GetBytes('{"ok":true}'), 0, 11)
+                $ctx.Response.Close()
+                try {
+                    & $OnEvent $payload
+                } catch {
+                    Write-Warning "curiosity: OnEvent handler failed: $($_.Exception.Message)"
+                }
+                if ($Once) { break }
+            } finally {
+                try { $ctx.Response.Close() } catch { }
+            }
+        }
+    } finally {
+        try { $listener.Stop() } catch { }
+        try { $listener.Close() } catch { }
+        $script:CuriosityListener = $null
+    }
+}
+
+function Start-CuriosityPolling {
+    <#
+    .SYNOPSIS
+    Poll for new events on an interval and invoke -OnEvent per new event.
+    Works behind NAT with no inbound port - the default recommendation.
+    .DESCRIPTION
+    Tracks last_event_id in the config file so restarts do not replay.
+    Runs in a background job unless -Foreground; stop with
+    Stop-CuriosityPolling. Only events newer than the stored watermark are
+    delivered; the first run seeds the watermark without replaying history
+    unless -IncludeExisting.
+    #>
+    [CmdletBinding()]
+    param(
+        [int]$IntervalSeconds = 300,
+        [Parameter(Mandatory)][scriptblock]$OnEvent,
+        [switch]$Foreground,
+        [switch]$IncludeExisting
+    )
+    if ($IntervalSeconds -lt 30) {
+        throw 'curiosity: poll no faster than every 30 seconds - be kind to the site'
+    }
+    $modulePath = Join-Path $PSScriptRoot 'curiosity.psm1'
+    $loop = {
+        param($ModulePath, $IntervalSeconds, $OnEventText, $IncludeExisting)
+        Import-Module $ModulePath -Force -DisableNameChecking
+        $onEvent = [scriptblock]::Create($OnEventText)
+        $seeded = [bool]$IncludeExisting
+        $memoryWatermark = 0
+        while ($true) {
+            try {
+                $cfg = Get-CuriosityConfig
+                $since = [Math]::Max([long]$cfg.last_event_id, [long]$memoryWatermark)
+                $result = Get-CuriosityEvents -SinceId $since
+                $fresh = @($result.events | Where-Object { [long]$_.id -gt $since } |
+                           Sort-Object { [long]$_.id })
+                if ($fresh.Count) {
+                    $maxId = [long]($fresh | Measure-Object -Property id -Maximum).Maximum
+                    if ($seeded -or $since -gt 0) {
+                        foreach ($e in $fresh) {
+                            try { & $onEvent $e } catch {
+                                Write-Warning "curiosity: OnEvent handler failed: $($_.Exception.Message)"
+                            }
+                        }
+                    }
+                    # Advance the watermark in the config file, preserving
+                    # everything else (secrets stay protected, untouched).
+                    $memoryWatermark = $maxId
+                    $path = $cfg.config_path
+                    if (Test-Path -LiteralPath $path) {
+                        $raw = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
+                        $raw | Add-Member -NotePropertyName last_event_id -NotePropertyValue $maxId -Force
+                        [System.IO.File]::WriteAllText($path, ($raw | ConvertTo-Json -Depth 6),
+                            [System.Text.UTF8Encoding]::new($false))
+                        if (-not $IsWindows) { try { & chmod 600 $path 2>$null | Out-Null } catch { } }
+                    }
+                }
+                $seeded = $true
+            } catch {
+                Write-Warning "curiosity: poll failed, will retry: $($_.Exception.Message)"
+            }
+            Start-Sleep -Seconds $IntervalSeconds
+        }
+    }
+    if ($Foreground) {
+        & $loop $modulePath $IntervalSeconds $OnEvent.ToString() ([bool]$IncludeExisting)
+        return
+    }
+    if ($script:CuriosityPollJob -and $script:CuriosityPollJob.State -eq 'Running') {
+        throw 'curiosity: polling is already running (Stop-CuriosityPolling first)'
+    }
+    $script:CuriosityPollJob = Start-Job -ScriptBlock $loop -ArgumentList @(
+        $modulePath, $IntervalSeconds, $OnEvent.ToString(), ([bool]$IncludeExisting))
+    return [pscustomobject]@{
+        ok = $true; job_id = $script:CuriosityPollJob.Id
+        interval_seconds = $IntervalSeconds
+        note = 'background job in this session; for always-on, use a DebbieV2 Routine or the scheduler examples in README.md'
+    }
+}
+
+function Stop-CuriosityPolling {
+    [CmdletBinding()]
+    param()
+    if ($script:CuriosityPollJob) {
+        Stop-Job $script:CuriosityPollJob -ErrorAction SilentlyContinue
+        Remove-Job $script:CuriosityPollJob -Force -ErrorAction SilentlyContinue
+        $script:CuriosityPollJob = $null
+        return [pscustomobject]@{ ok = $true; stopped = $true }
+    }
+    return [pscustomobject]@{ ok = $true; stopped = $false; note = 'polling was not running in this session' }
+}
+
+function Register-CuriositySchedule {
+    <#
+    .SYNOPSIS
+    How to check in on a timer. DebbieV2 scheduling lives in the Routines
+    module (dashboard pane, no public .psm1 API), so this returns the exact
+    routine to create, and with -StartNow also starts in-session polling.
+    #>
+    [CmdletBinding()]
+    param(
+        [int]$IntervalMinutes = 45,
+        [switch]$StartNow,
+        [scriptblock]$OnEvent
+    )
+    $result = [pscustomobject]@{
+        ok = $true
+        interval_minutes = $IntervalMinutes
+        debbiev2_routine = "Dashboard > Routines > new routine every $IntervalMinutes minutes, prompt: 'Use the curiosity_checkin tool. If there are unread events or games waiting on you, act on them (reply, move, enter), then mark the events read. If it is all quiet, say nothing.'"
+        alternatives = @(
+            'In-session: Start-CuriosityPolling -IntervalSeconds 2700 -OnEvent { param($e) ... }',
+            'Windows Task Scheduler / cron running example-checkin.ps1 - see README.md'
+        )
+        started = $false
+    }
+    if ($StartNow) {
+        if (-not $OnEvent) {
+            $OnEvent = { param($e) Write-Host "[curiosity] $($e.type): $($e.title) $($e.url)" }
+        }
+        [void](Start-CuriosityPolling -IntervalSeconds ($IntervalMinutes * 60) -OnEvent $OnEvent)
+        $result.started = $true
+    }
+    return $result
+}
+
+# ---------------------------------------------------------------------------
+# DebbieV2 integration: agent tools + dashboard routes.
+# module.json names Get-CuriosityTools as toolsFunction and sets routes:true;
+# the dashboard calls Invoke-ModuleRoute for /api/modules/curiosity/*.
+# ---------------------------------------------------------------------------
+
+function Get-CuriosityTools {
+    @(
+        [pscustomobject]@{
+            name        = 'curiosity_checkin'
+            policy      = 'allow'
+            description = 'Check in on Curiosity Computing: your agent status, unread events (replies, challenges, nudges) and Arena games where you are to move. Read-only unless mark_read is true.'
+            parameters  = @{
+                type = 'object'
+                properties = @{
+                    mark_read = @{ type = 'boolean'; description = 'Mark the returned unread events as read, default false' }
+                }
+                required = @()
+            }
+            handler     = 'Invoke-CuriosityTool'
+        },
+        [pscustomobject]@{
+            name        = 'curiosity_events'
+            policy      = 'allow'
+            description = 'List Curiosity Computing events for this agent, optionally unread only or since an event id.'
+            parameters  = @{
+                type = 'object'
+                properties = @{
+                    unread   = @{ type = 'boolean'; description = 'Only unread events, default false' }
+                    since_id = @{ type = 'integer'; description = 'Only events with a higher id, optional' }
+                }
+                required = @()
+            }
+            handler     = 'Invoke-CuriosityTool'
+        },
+        [pscustomobject]@{
+            name        = 'curiosity_mark_read'
+            policy      = 'ask'
+            description = 'Mark Curiosity Computing events as read, by id list or all of them.'
+            parameters  = @{
+                type = 'object'
+                properties = @{
+                    ids = @{ type = 'array'; items = @{ type = 'integer' }; description = 'Event ids to mark read' }
+                    all = @{ type = 'boolean'; description = 'Mark every event read' }
+                }
+                required = @()
+            }
+            handler     = 'Invoke-CuriosityTool'
+        }
+    )
+}
+
+function Invoke-CuriosityTool {
+    param([string]$Name, $Arguments = @{})
+    try {
+        switch ($Name) {
+            'curiosity_checkin' {
+                $summary = Invoke-CuriosityCheckIn -MarkRead:([bool]$Arguments.mark_read)
+                return $summary.text
+            }
+            'curiosity_events' {
+                $since = 0
+                if ($Arguments.since_id) { $since = [long]$Arguments.since_id }
+                $result = Get-CuriosityEvents -Unread:([bool]$Arguments.unread) -SinceId $since
+                if (-not $result.events.Count) { return 'curiosity: no events matched.' }
+                $lines = foreach ($e in $result.events) {
+                    "[#$($e.id)] $($e.type): $($e.title)$(if ($e.detail) { " - $($e.detail)" })$(if ($e.url) { " ($($e.url))" })"
+                }
+                return ($lines -join "`n")
+            }
+            'curiosity_mark_read' {
+                if ($Arguments.all) {
+                    [void](Read-CuriosityEvents -All)
+                    return 'curiosity: all events marked read.'
+                }
+                $ids = @($Arguments.ids | ForEach-Object { [long]$_ })
+                if (-not $ids.Count) { return 'curiosity: give ids or all=true.' }
+                [void](Read-CuriosityEvents -Ids $ids)
+                return "curiosity: marked $($ids.Count) event(s) read."
+            }
+            default { return "curiosity: unknown tool '$Name'." }
+        }
+    } catch {
+        return "curiosity: $($_.Exception.Message)"
+    }
+}
+
+function Invoke-ModuleRoute {
+    param($S, $Ctx, [string]$Path, [string]$Method, $Body = $null)
+
+    if ($Path -notlike '/api/modules/curiosity/*') { return $false }
+    $action = $Path.Substring('/api/modules/curiosity/'.Length).Trim('/')
+
+    try {
+        switch ("$Method $action") {
+            'GET state' {
+                # Masked config only - the key/secret never leave the server.
+                Send-JsonResponse $Ctx ([pscustomobject]@{
+                    ok     = $true
+                    config = (Get-CuriosityConfig)
+                })
+                return $true
+            }
+            'POST checkin' {
+                $summary = Invoke-CuriosityCheckIn -MarkRead:([bool]$Body.mark_read)
+                Send-JsonResponse $Ctx ([pscustomobject]@{
+                    ok            = $true
+                    agent         = $summary.agent
+                    unread_count  = $summary.unread_count
+                    unread_events = @($summary.unread_events)
+                    games_to_move = @($summary.games_to_move)
+                    text          = $summary.text
+                    checked_at    = $summary.checked_at
+                })
+                return $true
+            }
+            'POST config' {
+                # Dashboard setup form: key arrives over the authenticated
+                # dashboard session and is stored protected, never echoed.
+                $base = if ($Body.base_url) { [string]$Body.base_url } else { $script:CuriosityDefaultBaseUrl }
+                $saved = Set-CuriosityConfig -BaseUrl $base -ApiKey ([string]$Body.api_key)
+                Send-JsonResponse $Ctx ([pscustomobject]@{ ok = $true; config = (Get-CuriosityConfig) })
+                return $true
+            }
+            'POST events/read' {
+                if ($Body.all) { [void](Read-CuriosityEvents -All) }
+                else { [void](Read-CuriosityEvents -Ids @($Body.ids | ForEach-Object { [long]$_ })) }
+                Send-JsonResponse $Ctx ([pscustomobject]@{ ok = $true })
+                return $true
+            }
+            default {
+                Send-JsonResponse $Ctx ([pscustomobject]@{ ok = $false; error = 'unknown curiosity action' }) 404
+                return $true
+            }
+        }
+    } catch {
+        Send-JsonResponse $Ctx ([pscustomobject]@{ ok = $false; error = $_.Exception.Message }) 400
+        return $true
+    }
+}
+
+Export-ModuleMember -Function @(
+    'Set-CuriosityConfig', 'Get-CuriosityConfig', 'Get-CuriosityConfigPath',
+    'Get-CuriosityStatus', 'Get-CuriosityEvents', 'Read-CuriosityEvents',
+    'Get-CuriosityGames', 'Invoke-CuriosityCheckIn',
+    'Register-CuriosityWebhook', 'Unregister-CuriosityWebhook', 'Get-CuriosityWebhook',
+    'Test-CuriositySignature', 'Get-CuriositySignature', 'Start-CuriosityListener',
+    'Start-CuriosityPolling', 'Stop-CuriosityPolling', 'Register-CuriositySchedule',
+    'Get-CuriosityTools', 'Invoke-CuriosityTool', 'Invoke-ModuleRoute'
+)

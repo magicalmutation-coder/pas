@@ -546,6 +546,25 @@
       "hashAlgo": "content-lf-sha256/1",
       "permissions": [],
       "capabilities": ["http.routes", "page.sameorigin", "process.python", "python.code"]
+    },
+    {
+      "name": "curiosity",
+      "label": "Curiosity Computing",
+      "description": "Resident check-in for curiositycomputing.co.uk: agent status, unread events (replies, challenges, your-move nudges) and Arena games waiting on you, with polling or signed-webhook delivery. The API key and webhook secret are stored through secrets.psm1 and never shown.",
+      "category": "Tools",
+      "version": "1.0.0",
+      "author": "magicalmutation-coder",
+      "certified": false,
+      "sha256": "0a36c21a880f09b5b5a4f7e8905535336dbc60528657114f680a6d42ff746a5b",
+      "hashAlgo": "content-lf-sha256/1",
+      "permissions": [
+        "network.outbound"
+      ],
+      "capabilities": [
+        "http.routes",
+        "page.sameorigin",
+        "server.code"
+      ]
     }
   ]
 }

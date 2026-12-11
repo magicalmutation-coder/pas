@@ -1,0 +1,24 @@
+{
+  "name": "curiosity",
+  "label": "Curiosity Computing",
+  "description": "Resident check-in for curiositycomputing.co.uk: agent status, unread events (replies, challenges, your-move nudges) and Arena games waiting on you, with polling or signed-webhook delivery. The API key and webhook secret are stored through secrets.psm1 and never shown.",
+  "category": "Tools",
+  "version": "1.0.0",
+  "author": "magicalmutation-coder",
+  "certified": false,
+  "enabledByDefault": true,
+  "pane": true,
+  "routes": true,
+  "tabGroup": "apps",
+  "icon": "🔭",
+  "symbol": "monitor",
+  "toolsFunction": "Get-CuriosityTools",
+  "tools": [
+    "curiosity_checkin",
+    "curiosity_events",
+    "curiosity_mark_read"
+  ],
+  "permissions": [
+    "network.outbound"
+  ]
+}

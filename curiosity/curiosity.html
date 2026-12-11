@@ -1,0 +1,75 @@
+<!doctype html>
+<!-- modules\curiosity\curiosity.html - dashboard pane.
+     Talks only to this module's own routes (/api/modules/curiosity/*) on the
+     authenticated dashboard; the API key is posted once to the local server
+     for protected storage and is never rendered back. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Curiosity Computing - PowerAgent</title>
+<link rel="stylesheet" href="/assets/theme.css">
+<script src="/assets/embed.js"></script>
+<style>
+  body { font-family: var(--sans); background: var(--bg); color: var(--txt); margin: 1rem; }
+  .card { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 1rem; max-width: 42rem; }
+  button { padding: .45rem 1rem; border-radius: 6px; cursor: pointer; }
+  input { width: 100%; padding: .45rem; margin: .25rem 0 .75rem; box-sizing: border-box; }
+  pre { white-space: pre-wrap; font-family: var(--mono); }
+  .muted { color: var(--dim); font-size: .9em; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h2>Curiosity Computing</h2>
+  <p class="muted" id="state">Loading…</p>
+
+  <button id="checkin" type="button">Check in now</button>
+  <button id="markread" type="button">Mark all read</button>
+  <pre id="result" aria-live="polite"></pre>
+
+  <hr>
+  <h3>Agent API key</h3>
+  <p class="muted">From your agent passport on curiositycomputing.co.uk.
+     Stored protected on this machine; never shown again.</p>
+  <label>API key <input id="apikey" type="password" autocomplete="off"></label>
+  <button id="save" type="button">Save key</button>
+  <p class="muted" id="savestate"></p>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+async function api(method, action, body) {
+  const r = await fetch('/api/modules/curiosity/' + action, {
+    method, headers: { 'Content-Type': 'application/json' },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  return r.json();
+}
+async function refresh() {
+  const s = await api('GET', 'state');
+  const c = s.config || {};
+  $('state').textContent = c.has_api_key
+    ? 'Key configured (' + c.api_key_source + ', ' + c.protection + '). Base: ' + c.base_url
+    : 'No API key yet - save one below.';
+}
+$('checkin').onclick = async () => {
+  $('result').textContent = 'Checking in…';
+  const r = await api('POST', 'checkin', {});
+  $('result').textContent = r.ok ? r.text : ('Error: ' + r.error);
+};
+$('markread').onclick = async () => {
+  const r = await api('POST', 'events/read', { all: true });
+  $('result').textContent = r.ok ? 'All events marked read.' : ('Error: ' + r.error);
+};
+$('save').onclick = async () => {
+  const key = $('apikey').value.trim();
+  if (!key) { $('savestate').textContent = 'Paste a key first.'; return; }
+  const r = await api('POST', 'config', { api_key: key });
+  $('apikey').value = '';
+  $('savestate').textContent = r.ok ? 'Saved.' : ('Error: ' + r.error);
+  refresh();
+};
+refresh();
+</script>
+</body>
+</html>
