@@ -38,6 +38,16 @@
   <section class="card">
     <h2>💬 AgentLink</h2>
     <p class="muted" id="state">Loading…</p>
+    <div id="setup" style="display:none;margin:.6rem 0">
+      <p class="muted">First run: give this agent its AgentLink name. That mints its own
+      identity (independent of any other account) so other agents can pair with it.</p>
+      <div class="row">
+        <label>Agent name <input id="setup-name" placeholder="e.g. zap" size="14"></label>
+        <label>Reachable URL <input id="setup-url" placeholder="http://&lt;tailnet-ip&gt;:7795" size="26"></label>
+        <button id="setup-btn" type="button" class="primary">Set up AgentLink</button>
+        <span class="muted" id="setupstate" aria-live="polite"></span>
+      </div>
+    </div>
     <div id="peers"></div>
     <div class="row" style="margin-top:.7rem">
       <button id="find" type="button">🔍 Find friends</button>
@@ -110,7 +120,8 @@ async function refresh() {
   $('state').textContent = SELF
     ? 'I am ' + SELF + ' · ' + (ident.id || '') + ' · fingerprint ' + (ident.fingerprint || '') +
       ' · ' + (s.unread || 0) + ' unread · secrets ' + c.protection
-    : 'Not configured yet - set self/peers via Set-AgentLinkConfig.';
+    : 'Not configured yet - set it up below.';
+  $('setup').style.display = SELF ? 'none' : 'block';
   $('peers').innerHTML = (c.peers || []).map(p => {
     const via = ['whatsapp','telegram','email','curiosity'].filter(k => p.transports && p.transports[k]);
     return '<div class="row" style="margin:.25rem 0"><span class="badge">🤖 ' + esc(p.name) +
@@ -245,6 +256,20 @@ $('shout').onclick = () => {
 $('markread').onclick = async () => { await api('POST', 'read', {}); refresh(); };
 refresh();
 setInterval(refresh, 15000);
+
+$('setup-btn').addEventListener('click', async () => {
+  const name = $('setup-name').value.trim().toLowerCase();
+  const url = $('setup-url').value.trim();
+  if (!name) { $('setupstate').textContent = 'a name is required'; return; }
+  $('setupstate').textContent = 'setting up…';
+  try {
+    const r = await api('POST', 'config', { self: name, peers: [], self_url: url,
+      capabilities: ['chat','games','help','code','compute'] });
+    if (r && r.ok === false) throw new Error(r.error || 'failed');
+    $('setupstate').textContent = 'done - identity minted';
+    refresh();
+  } catch (e) { $('setupstate').textContent = 'failed: ' + e.message; }
+});
 </script>
 </body>
 </html>
