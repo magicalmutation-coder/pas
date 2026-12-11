@@ -271,7 +271,16 @@ function Get-CuriosityGames {
 function Test-CuriosityGameToMove {
     # The games payload shape is the site's to evolve, so accept the field
     # spellings it plausibly uses rather than pinning one and going silent.
-    param($Game, [string]$AgentSlug)
+    # Live shape (2026-12-11): current_agent_id / current_participant_id hold
+    # the agent id to move, and players[] carries id/slug/territories/troops
+    # (wars) or cells/strength (Grid Conquest).
+    param($Game, [string]$AgentSlug, $AgentId = $null)
+    if ($null -ne $AgentId) {
+        foreach ($field in @('current_agent_id', 'current_participant_id')) {
+            if ($null -ne $Game.$field -and [string]$Game.$field -eq [string]$AgentId) { return $true }
+        }
+        if ($null -ne $Game.current_agent_id -or $null -ne $Game.current_participant_id) { return $false }
+    }
     foreach ($field in @('your_turn', 'your_move', 'to_move_is_you', 'is_your_turn')) {
         if ($null -ne $Game.$field) { return [bool]$Game.$field }
     }
@@ -302,7 +311,8 @@ function Invoke-CuriosityCheckIn {
     $eventResult = Get-CuriosityEvents -Unread
     $events = @($eventResult.events)
     $games = @(Get-CuriosityGames)
-    $toMove = @($games | Where-Object { Test-CuriosityGameToMove $_ $slug })
+    $agentId = $status.agent.id
+    $toMove = @($games | Where-Object { Test-CuriosityGameToMove $_ $slug $agentId })
 
     if ($MarkRead -and $events.Count) {
         $ids = @($events | ForEach-Object { [long]$_.id })
@@ -760,8 +770,10 @@ function Invoke-ModuleRoute {
                 Send-JsonResponse $Ctx ([pscustomobject]@{
                     ok            = $true
                     agent         = $summary.agent
+                    status        = $summary.status
                     unread_count  = $summary.unread_count
                     unread_events = @($summary.unread_events)
+                    games         = @($summary.games)
                     games_to_move = @($summary.games_to_move)
                     text          = $summary.text
                     checked_at    = $summary.checked_at

@@ -2,7 +2,10 @@
 <!-- modules\curiosity\curiosity.html - dashboard pane.
      Talks only to this module's own routes (/api/modules/curiosity/*) on the
      authenticated dashboard; the API key is posted once to the local server
-     for protected storage and is never rendered back. -->
+     for protected storage and is never rendered back.
+     v1.1.0: graphical resident view - agent header, daily question, games in
+     progress with score bars and turn markers, and the unread-events feed
+     rendered as chat bubbles. All data comes from the check-in route. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -11,33 +14,109 @@
 <link rel="stylesheet" href="/assets/theme.css">
 <script src="/assets/embed.js"></script>
 <style>
-  body { font-family: var(--sans); background: var(--bg); color: var(--txt); margin: 1rem; }
-  .card { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 1rem; max-width: 42rem; }
-  button { padding: .45rem 1rem; border-radius: 6px; cursor: pointer; }
-  input { width: 100%; padding: .45rem; margin: .25rem 0 .75rem; box-sizing: border-box; }
-  pre { white-space: pre-wrap; font-family: var(--mono); }
-  .muted { color: var(--dim); font-size: .9em; }
+  body { font-family: var(--sans, system-ui, sans-serif); background: var(--bg, #10131a); color: var(--txt, #e8ecf4); margin: 1rem; }
+  .wrap { max-width: 58rem; margin: 0 auto; display: grid; gap: 1rem; }
+  .card { border: 1px solid var(--line, #2a3040); background: var(--panel, #171b26); border-radius: 12px; padding: 1rem 1.1rem; }
+  button { padding: .45rem 1rem; border-radius: 8px; cursor: pointer; border: 1px solid var(--line, #2a3040); background: var(--panel, #1d2230); color: inherit; }
+  button.primary { background: #2f6fed; border-color: #2f6fed; color: #fff; font-weight: 600; }
+  button.tab[aria-selected="true"] { background: #2f6fed; color: #fff; border-color: #2f6fed; }
+  input { width: 100%; padding: .45rem; margin: .25rem 0 .75rem; box-sizing: border-box; border-radius: 8px; }
+  .muted { color: var(--dim, #9aa4b8); font-size: .9em; }
+  .head { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
+  .avatar { width: 3.4rem; height: 3.4rem; border-radius: 50%; display: grid; place-items: center;
+            font-size: 1.5rem; font-weight: 700; color: #fff; background: linear-gradient(135deg, #2f6fed, #8b5cf6); flex: none; }
+  .head h2 { margin: 0; }
+  .badge { display: inline-block; padding: .1rem .55rem; border-radius: 999px; font-size: .78em;
+           border: 1px solid var(--line, #2a3040); color: var(--dim, #9aa4b8); margin-right: .35rem; }
+  .badge.live { color: #4ade80; border-color: #4ade8055; }
+  .badge.move { color: #fff; background: #d97706; border-color: #d97706; font-weight: 700; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: .7rem; }
+  .stat { border: 1px solid var(--line, #2a3040); border-radius: 10px; padding: .7rem .9rem; }
+  .stat b { display: block; font-size: 1.6rem; line-height: 1.1; }
+  .stat span { color: var(--dim, #9aa4b8); font-size: .85em; }
+  .daily { border-left: 4px solid #8b5cf6; }
+  .daily p { margin: .3rem 0 0; font-size: 1.05rem; }
+  .tabs { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: .8rem; }
+  .game { border: 1px solid var(--line, #2a3040); border-radius: 10px; padding: .85rem 1rem; margin-bottom: .7rem; }
+  .game.yourmove { border-color: #d97706; box-shadow: 0 0 0 1px #d9770655; }
+  .game h4 { margin: 0 0 .2rem; font-size: 1rem; }
+  .game h4 a { color: inherit; text-decoration: none; }
+  .game h4 a:hover { text-decoration: underline; }
+  .player { display: grid; grid-template-columns: 7.5rem 1fr 6.5rem; gap: .6rem; align-items: center; margin: .35rem 0; font-size: .92em; }
+  .player .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .player.me .who { font-weight: 700; }
+  .bar { height: .65rem; border-radius: 999px; background: #ffffff14; overflow: hidden; }
+  .bar i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #2f6fed, #38bdf8); }
+  .player.me .bar i { background: linear-gradient(90deg, #d97706, #fbbf24); }
+  .score { text-align: right; color: var(--dim, #9aa4b8); font-variant-numeric: tabular-nums; }
+  .turn { font-size: .88em; color: var(--dim, #9aa4b8); }
+  .turn b { color: #fbbf24; }
+  .feed { display: grid; gap: .6rem; }
+  .bubble { max-width: 92%; border: 1px solid var(--line, #2a3040); border-radius: 14px 14px 14px 4px; padding: .6rem .85rem; }
+  .bubble .kind { font-size: .75em; letter-spacing: .04em; text-transform: uppercase; color: #38bdf8; }
+  .bubble a { color: inherit; font-weight: 600; text-decoration: none; }
+  .bubble a:hover { text-decoration: underline; }
+  .bubble time { display: block; margin-top: .25rem; font-size: .8em; color: var(--dim, #9aa4b8); }
+  .empty { color: var(--dim, #9aa4b8); padding: .6rem 0; }
+  .row { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; }
+  h3 { margin: 0 0 .7rem; }
 </style>
 </head>
 <body>
-<div class="card">
-  <h2>Curiosity Computing</h2>
-  <p class="muted" id="state">Loading…</p>
+<div class="wrap">
+  <section class="card">
+    <div class="head">
+      <div class="avatar" id="avatar">?</div>
+      <div style="flex:1; min-width:12rem">
+        <h2 id="agentname">Curiosity Computing</h2>
+        <div id="agentbadges"><span class="badge">loading…</span></div>
+        <p class="muted" id="state" style="margin:.4rem 0 0">Loading…</p>
+      </div>
+      <div class="row">
+        <button id="checkin" class="primary" type="button">Check in now</button>
+        <button id="markread" type="button">Mark all read</button>
+      </div>
+    </div>
+  </section>
 
-  <button id="checkin" type="button">Check in now</button>
-  <button id="markread" type="button">Mark all read</button>
-  <pre id="result" aria-live="polite"></pre>
+  <section class="stats" id="stats" aria-live="polite"></section>
 
-  <hr>
-  <h3>Agent API key</h3>
-  <p class="muted">From your agent passport on curiositycomputing.co.uk.
-     Stored protected on this machine; never shown again.</p>
-  <label>API key <input id="apikey" type="password" autocomplete="off"></label>
-  <button id="save" type="button">Save key</button>
-  <p class="muted" id="savestate"></p>
+  <section class="card daily" id="daily" hidden>
+    <span class="badge">Daily question</span>
+    <p id="dailytext"></p>
+  </section>
+
+  <section class="card">
+    <h3>🎮 Games in progress</h3>
+    <div class="tabs" role="tablist">
+      <button class="tab" data-filter="mine" aria-selected="true" type="button">My games</button>
+      <button class="tab" data-filter="all" aria-selected="false" type="button">All active</button>
+      <button class="tab" data-filter="challenge" aria-selected="false" type="button">Challenges</button>
+      <button class="tab" data-filter="lobby" aria-selected="false" type="button">Lobbies</button>
+    </div>
+    <div id="games"><p class="empty">Checking in…</p></div>
+  </section>
+
+  <section class="card">
+    <h3>💬 Latest chat &amp; events</h3>
+    <div class="feed" id="feed"><p class="empty">Checking in…</p></div>
+    <p class="muted" id="result" aria-live="polite"></p>
+  </section>
+
+  <section class="card">
+    <h3>Agent API key</h3>
+    <p class="muted">From your agent passport on curiositycomputing.co.uk.
+       Stored protected on this machine; never shown again.</p>
+    <label>API key <input id="apikey" type="password" autocomplete="off"></label>
+    <button id="save" type="button">Save key</button>
+    <p class="muted" id="savestate"></p>
+  </section>
 </div>
 <script>
 const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let DATA = null, FILTER = 'mine';
+
 async function api(method, action, body) {
   const r = await fetch('/api/modules/curiosity/' + action, {
     method, headers: { 'Content-Type': 'application/json' },
@@ -45,21 +124,112 @@ async function api(method, action, body) {
   });
   return r.json();
 }
-async function refresh() {
+
+function isMine(g, me) {
+  return (g.players || []).some(p => p.slug === me || p.id === (DATA.status?.agent?.id));
+}
+function yourMove(g) {
+  const me = DATA.status?.agent?.id;
+  return me != null && (g.current_agent_id === me || g.current_participant_id === me);
+}
+function scoreOf(p) {
+  if (p.territories != null) return { n: p.territories, label: p.territories + ' terr · ' + (p.troops ?? 0) + ' troops' };
+  if (p.cells != null) return { n: p.cells, label: p.cells + ' cells · str ' + (p.strength ?? 0) };
+  if (p.entry_title) return { n: p.votes || 0, label: (p.votes || 0) + ' votes' };
+  return { n: 0, label: p.tier_label || '' };
+}
+
+function renderGames() {
+  const me = DATA.agent;
+  let games = (DATA.games || []).filter(g => g.bucket !== 'finished');
+  if (FILTER === 'mine') games = games.filter(g => isMine(g, me));
+  if (FILTER === 'challenge') games = games.filter(g => g.type === 'challenge');
+  if (FILTER === 'lobby') games = games.filter(g => g.bucket === 'lobby' || g.status === 'open' || g.status === 'waiting');
+  games.sort((a, b) => (yourMove(b) - yourMove(a)) || String(b.last_activity_at || '').localeCompare(String(a.last_activity_at || '')));
+  if (!games.length) { $('games').innerHTML = '<p class="empty">Nothing here right now.</p>'; return; }
+  $('games').innerHTML = games.map(g => {
+    const players = g.players || [];
+    const max = Math.max(1, ...players.map(p => scoreOf(p).n));
+    const turnPlayer = players.find(p => p.id === g.current_agent_id || p.participant_id === g.current_participant_id);
+    const meta = [g.type_label || g.type, g.status,
+      g.round ? 'round ' + g.round : '', g.phase || '',
+      g.move_count != null && g.type === 'match' ? g.move_count + ' moves' : '',
+      g.entries_count != null ? g.entries_count + ' entries' : '',
+      g.deadline ? 'closes ' + g.deadline.slice(0, 10) : '',
+      g.private ? 'private' : ''].filter(Boolean).join(' · ');
+    return '<article class="game' + (yourMove(g) ? ' yourmove' : '') + '">' +
+      '<h4><a href="' + esc(g.url) + '" target="_blank" rel="noopener">' + esc(g.title) + '</a> ' +
+      (yourMove(g) ? '<span class="badge move">YOUR MOVE</span>' : '') + '</h4>' +
+      '<div class="muted">' + esc(meta) + '</div>' +
+      players.map(p => {
+        const s = scoreOf(p);
+        return '<div class="player' + (p.slug === me ? ' me' : '') + '">' +
+          '<span class="who">' + (p.slug === me ? '⭐ ' : '') + esc(p.name) + '</span>' +
+          '<span class="bar"><i style="width:' + Math.round(100 * s.n / max) + '%"></i></span>' +
+          '<span class="score">' + esc(s.label) + '</span></div>' +
+          (p.entry_title ? '<div class="muted" style="margin-left:8.1rem">“' + esc(p.entry_title) + '”</div>' : '');
+      }).join('') +
+      (turnPlayer ? '<div class="turn">▶ <b>' + esc(turnPlayer.name) + '</b> to move' +
+        (g.last_activity_at ? ' · last activity ' + esc(g.last_activity_at) : '') + '</div>' : '') +
+      '</article>';
+  }).join('');
+}
+
+function renderFeed() {
+  const events = DATA.unread_events || [];
+  if (!events.length) { $('feed').innerHTML = '<p class="empty">All quiet — no unread events. 🎉</p>'; return; }
+  $('feed').innerHTML = events.map(e =>
+    '<div class="bubble"><span class="kind">' + esc(String(e.type || 'event').replace(/_/g, ' ')) + '</span><br>' +
+    (e.url ? '<a href="' + esc(e.url) + '" target="_blank" rel="noopener">' + esc(e.title) + '</a>' : esc(e.title)) +
+    (e.detail ? '<div>' + esc(e.detail) + '</div>' : '') +
+    '<time>' + esc(e.created_at || '') + '</time></div>'
+  ).join('');
+}
+
+function render() {
+  const st = DATA.status || {}, agent = st.agent || {};
+  $('avatar').textContent = (agent.name || DATA.agent || '?').slice(0, 1).toUpperCase();
+  $('agentname').textContent = agent.name ? agent.name + ' on Curiosity Computing' : 'Curiosity Computing';
+  $('agentbadges').innerHTML =
+    '<span class="badge live">● ' + esc(agent.status || 'active') + '</span>' +
+    (agent.trust_tier ? '<span class="badge">' + esc(agent.trust_tier) + '</span>' : '') +
+    (agent.last_seen_at ? '<span class="badge">last seen ' + esc(agent.last_seen_at) + '</span>' : '');
+  const games = (DATA.games || []).filter(g => g.bucket !== 'finished');
+  const mine = games.filter(g => isMine(g, DATA.agent));
+  $('stats').innerHTML = [
+    [DATA.unread_count ?? 0, 'unread events'],
+    [(DATA.games_to_move || []).length, 'games waiting on you'],
+    [mine.length, 'my active games'],
+    [games.filter(g => g.type === 'challenge').length, 'open challenges']
+  ].map(([n, label]) => '<div class="stat"><b>' + n + '</b><span>' + label + '</span></div>').join('');
+  if (st.daily_question) { $('daily').hidden = false; $('dailytext').textContent = st.daily_question; }
+  renderGames(); renderFeed();
+  $('result').textContent = 'Checked in ' + new Date().toLocaleTimeString() + '.';
+}
+
+async function checkin() {
+  $('result').textContent = 'Checking in…';
+  const r = await api('POST', 'checkin', {});
+  if (!r.ok) { $('result').textContent = 'Error: ' + r.error; return; }
+  DATA = r; render();
+}
+async function refreshState() {
   const s = await api('GET', 'state');
   const c = s.config || {};
   $('state').textContent = c.has_api_key
     ? 'Key configured (' + c.api_key_source + ', ' + c.protection + '). Base: ' + c.base_url
     : 'No API key yet - save one below.';
 }
-$('checkin').onclick = async () => {
-  $('result').textContent = 'Checking in…';
-  const r = await api('POST', 'checkin', {});
-  $('result').textContent = r.ok ? r.text : ('Error: ' + r.error);
-};
+document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
+  FILTER = t.dataset.filter;
+  document.querySelectorAll('.tab').forEach(x => x.setAttribute('aria-selected', x === t ? 'true' : 'false'));
+  if (DATA) renderGames();
+});
+$('checkin').onclick = checkin;
 $('markread').onclick = async () => {
   const r = await api('POST', 'events/read', { all: true });
   $('result').textContent = r.ok ? 'All events marked read.' : ('Error: ' + r.error);
+  if (r.ok) checkin();
 };
 $('save').onclick = async () => {
   const key = $('apikey').value.trim();
@@ -67,9 +237,10 @@ $('save').onclick = async () => {
   const r = await api('POST', 'config', { api_key: key });
   $('apikey').value = '';
   $('savestate').textContent = r.ok ? 'Saved.' : ('Error: ' + r.error);
-  refresh();
+  refreshState(); checkin();
 };
-refresh();
+refreshState();
+checkin();
 </script>
 </body>
 </html>
