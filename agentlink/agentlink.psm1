@@ -26,7 +26,7 @@ $script:AgentLinkMaxMessages = 500
 $script:AgentLinkLastSend = @{}
 
 $script:AppRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-foreach ($helper in @('secrets.psm1')) {
+foreach ($helper in @('http.psm1', 'secrets.psm1')) {
     $helperPath = Join-Path $script:AppRoot $helper
     if (Test-Path -LiteralPath $helperPath) {
         Import-Module $helperPath -Force -DisableNameChecking -WarningAction SilentlyContinue

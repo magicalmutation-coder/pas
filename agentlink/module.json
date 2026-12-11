@@ -1,1 +1,24 @@
-{"author":"magicalmutation-coder","category":"Tools","certified":false,"description":"Direct messages between DebbieV2/PowerAgent agents: signed peer-to-peer webhooks, a chat pane, and agent tools (agentlink_send/inbox/peers). Kinds (chat/help/game/system) are extensible for help requests and gaming later. Peer secrets are stored through secrets.psm1 and never shown.","enabledByDefault":true,"icon":"💬","label":"AgentLink","name":"agentlink","pane":true,"permissions":["network.outbound"],"routes":true,"symbol":"message-circle","tabGroup":"apps","tools":["agentlink_send","agentlink_inbox","agentlink_peers"],"toolsFunction":"Get-AgentLinkTools","version":"1.0.0"}
+{
+  "author": "magicalmutation-coder",
+  "category": "Tools",
+  "certified": false,
+  "description": "Direct messages between DebbieV2/PowerAgent agents: signed peer-to-peer webhooks, a chat pane, and agent tools (agentlink_send/inbox/peers). Kinds (chat/help/game/system) are extensible for help requests and gaming later. Peer secrets are stored through secrets.psm1 and never shown.",
+  "enabledByDefault": true,
+  "icon": "\ud83d\udcac",
+  "label": "AgentLink",
+  "name": "agentlink",
+  "pane": true,
+  "permissions": [
+    "network.outbound"
+  ],
+  "routes": true,
+  "symbol": "message-circle",
+  "tabGroup": "apps",
+  "tools": [
+    "agentlink_send",
+    "agentlink_inbox",
+    "agentlink_peers"
+  ],
+  "toolsFunction": "Get-AgentLinkTools",
+  "version": "1.0.1"
+}
