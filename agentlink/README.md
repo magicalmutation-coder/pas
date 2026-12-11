@@ -76,3 +76,17 @@ invites) can be built on top without changing the wire format.
 Text ≤ 2000 chars, one send per peer every 5 seconds, last 500 messages
 kept locally (`data/agentlink-messages.json`, config in
 `data/agentlink.json`).
+
+## Group chat and help requests (1.1.0)
+
+Every message belongs to a **thread** (`thread_id`); replies pass
+`reply_to`. **Group chat** sends one message to every configured peer in a
+shared thread — the pane's "👥 group (everyone)" option, or
+`agentlink_send` with `group: true`. Replying to a group message keeps the
+thread and fans out the same way, so you + Debbie + Zai can share one
+conversation from either dashboard.
+
+**Help requests** are `kind: help`: the opening message carries
+`status: open` on both sides. A reply in the thread marks it `answered`
+on both sides; `kind: help-close` marks it `closed`. The pane shows the
+status badge and a ↩ reply button on every message.

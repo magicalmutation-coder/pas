@@ -54,6 +54,7 @@
           <option value="help">help</option>
           <option value="game">game</option>
           <option value="system">system</option>
+          <option value="help-close">help-close</option>
         </select>
       </label>
       <button id="refresh" type="button">Refresh</button>
@@ -70,6 +71,7 @@
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let SELF = '';
+let REPLY = null; // {thread_id, to, group, kind}
 
 async function api(method, action, body) {
   const r = await fetch('/api/modules/agentlink/' + action, {
@@ -89,7 +91,8 @@ async function refresh() {
     '<span class="badge">🤖 ' + esc(p.name) + ' · ' + esc(p.url) + '</span>').join('');
   const sel = $('to');
   const current = sel.value;
-  sel.innerHTML = (c.peers || []).map(p => '<option value="' + esc(p.name) + '">' + esc(p.name) + '</option>').join('');
+  sel.innerHTML = '<option value="__group">👥 group (everyone)</option>' +
+    (c.peers || []).map(p => '<option value="' + esc(p.name) + '">' + esc(p.name) + '</option>').join('');
   if (current) sel.value = current;
 
   const m = await api('GET', 'messages');
@@ -98,19 +101,38 @@ async function refresh() {
   $('chat').innerHTML = messages.map(msg =>
     '<div class="msg ' + esc(msg.direction) + '">' +
     '<div class="who">' + esc(msg.from) + ' → ' + esc(msg.to) +
-    ' <span class="badge kind-' + esc(msg.kind) + '">' + esc(msg.kind) + '</span></div>' +
+    ' <span class="badge kind-' + esc(msg.kind) + '">' + esc(msg.kind) + '</span>' +
+    (msg.group ? '<span class="badge">👥 group</span>' : '') +
+    (msg.status ? '<span class="badge kind-help">' + esc(msg.status) + '</span>' : '') + '</div>' +
     '<div>' + esc(msg.text) + '</div>' +
-    '<time>' + esc(String(msg.at || '').replace('T', ' ').slice(0, 19)) + '</time></div>'
+    '<time>' + esc(String(msg.at || '').replace('T', ' ').slice(0, 19)) +
+    ' <button type="button" class="reply" data-thread="' + esc(msg.thread_id || msg.id) +
+    '" data-from="' + esc(msg.from) + '" data-group="' + (msg.group ? '1' : '') +
+    '" data-kind="' + esc(msg.kind) + '">↩ reply</button></time></div>'
   ).join('');
   $('chat').scrollTop = $('chat').scrollHeight;
+  document.querySelectorAll('button.reply').forEach(b => b.onclick = () => {
+    REPLY = { thread_id: b.dataset.thread, from: b.dataset.from,
+              group: !!b.dataset.group, kind: b.dataset.kind };
+    if (REPLY.group) $('to').value = '__group';
+    else if (REPLY.from && REPLY.from !== SELF) $('to').value = REPLY.from;
+    $('kind').value = REPLY.kind === 'help' ? 'chat' : REPLY.kind;
+    $('sendstate').textContent = 'Replying in thread ' + REPLY.thread_id.slice(0, 8) + '…';
+    $('text').focus();
+  });
 }
 $('send').onclick = async () => {
   const to = $('to').value, text = $('text').value.trim(), kind = $('kind').value;
-  if (!to || !text) { $('sendstate').textContent = 'Pick a peer and write something first.'; return; }
+  if (!text) { $('sendstate').textContent = 'Write something first.'; return; }
   $('sendstate').textContent = 'Sending…';
-  const r = await api('POST', 'send', { to, text, kind });
-  $('sendstate').textContent = r.ok ? 'Delivered to ' + to + '.' : ('Error: ' + r.error);
-  if (r.ok) $('text').value = '';
+  const body = { text, kind, group: to === '__group' };
+  if (!body.group) body.to = to;
+  if (REPLY) { body.thread_id = REPLY.thread_id; body.reply_to = REPLY.thread_id; }
+  const r = await api('POST', 'send', body);
+  $('sendstate').textContent = r.ok
+    ? 'Delivered to ' + (r.delivered || []).join(', ') + '.'
+    : ('Error: ' + r.error);
+  if (r.ok) { $('text').value = ''; REPLY = null; }
   refresh();
 };
 $('refresh').onclick = refresh;

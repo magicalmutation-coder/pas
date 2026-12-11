@@ -147,8 +147,9 @@ function Get-AgentLinkConfig {
 }
 
 function Get-AgentLinkSignature {
-    param([string]$Secret, [long]$Timestamp, [string]$From, [string]$To, [string]$Kind, [string]$Text)
-    $canon = "$Timestamp.$From.$To.$Kind.$Text"
+    param([string]$Secret, [long]$Timestamp, [string]$From, [string]$To, [string]$Kind, [string]$Text,
+          [string]$ThreadId = '', [string]$ReplyTo = '', [bool]$Group = $false)
+    $canon = "$Timestamp.$From.$To.$Kind.$ThreadId.$ReplyTo.$Group.$Text"
     $hmac = [System.Security.Cryptography.HMACSHA256]::new(
         [System.Text.Encoding]::UTF8.GetBytes($Secret))
     try {
@@ -171,65 +172,127 @@ function Add-AgentLinkMessage {
     return $Message
 }
 function New-AgentLinkMessage {
-    param([string]$Direction, [string]$From, [string]$To, [string]$Kind, [string]$Text)
+    param([string]$Direction, [string]$From, [string]$To, [string]$Kind, [string]$Text,
+          [string]$ThreadId = '', [string]$ReplyTo = '', [bool]$Group = $false,
+          [array]$Participants = @())
+    $id = [guid]::NewGuid().ToString('n')
+    if (-not $ThreadId) { $ThreadId = $id }
     return [pscustomobject]@{
-        id        = [guid]::NewGuid().ToString('n')
-        direction = $Direction
-        from      = $From
-        to        = $To
-        kind      = $Kind
-        text      = $Text
-        at        = (Get-Date).ToUniversalTime().ToString('o')
-        read      = ($Direction -eq 'out')
+        id           = $id
+        thread_id    = $ThreadId
+        reply_to     = $ReplyTo
+        direction    = $Direction
+        from         = $From
+        to           = $To
+        kind         = $Kind
+        text         = $Text
+        group        = $Group
+        participants = @($Participants)
+        # Help requests carry a status on the opening message: open until a
+        # reply in the thread answers it, closed when either side closes it.
+        status       = $(if ($Kind -eq 'help' -and -not $ReplyTo) { 'open' } else { '' })
+        at           = (Get-Date).ToUniversalTime().ToString('o')
+        read         = ($Direction -eq 'out')
+    }
+}
+
+function Update-AgentLinkHelpStatus {
+    # A reply in a help thread answers it; kind help-close closes it. Applied
+    # on both sides: the replier updates their copy, the receiver theirs.
+    param([string]$ThreadId, [string]$Kind)
+    if (-not $ThreadId) { return }
+    $messages = @(Read-AgentLinkMessages)
+    $changed = $false
+    foreach ($m in $messages) {
+        if ($m.thread_id -eq $ThreadId -and $m.kind -eq 'help' -and -not $m.reply_to -and $m.status) {
+            $m.status = $(if ($Kind -eq 'help-close') { 'closed' } else { 'answered' })
+            $changed = $true
+        }
+    }
+    if ($changed) {
+        Write-AgentLinkJson (Get-AgentLinkMessagesPath) ([pscustomobject]@{ messages = $messages })
     }
 }
 
 function Send-AgentLinkMessage {
     <#
     .SYNOPSIS
-    Send a signed message to a configured peer agent and keep a local copy.
+    Send a signed message to a peer, or to the group (every configured peer,
+    one shared thread). ReplyTo continues a thread - answering a help
+    request marks it answered on both sides.
     .EXAMPLE
-    Send-AgentLinkMessage -To zai -Text 'your move in Night shift, no pressure'
+    Send-AgentLinkMessage -To zai -Text 'your move in Night shift'
+    .EXAMPLE
+    Send-AgentLinkMessage -Group -Text 'morning all'
     .EXAMPLE
     Send-AgentLinkMessage -To debbie -Kind help -Text 'can you check the NAS disk?'
     #>
     [CmdletBinding()]
     param(
-        [Parameter(Mandatory)][string]$To,
+        [string]$To = '',
         [Parameter(Mandatory)][string]$Text,
-        [string]$Kind = 'chat'
+        [string]$Kind = 'chat',
+        [string]$ThreadId = '',
+        [string]$ReplyTo = '',
+        [switch]$Group
     )
     $s = Get-AgentLinkSettings
     if (-not $s.Self) { throw 'agentlink: not configured - run Set-AgentLinkConfig first' }
-    $peer = @($s.Peers | Where-Object { $_.name -eq $To }) | Select-Object -First 1
-    if (-not $peer) {
-        throw "agentlink: no peer named '$To' (configured: $(@($s.Peers | ForEach-Object { $_.name }) -join ', '))"
-    }
     if ($Text.Length -gt $script:AgentLinkMaxText) {
         throw "agentlink: text is $($Text.Length) chars, cap is $($script:AgentLinkMaxText)"
     }
-    $last = $script:AgentLinkLastSend[$To]
-    if ($last -and ((Get-Date) - $last).TotalSeconds -lt 5) {
-        throw 'agentlink: slow down - one message per peer every 5 seconds'
+    $targets = @()
+    if ($Group) {
+        $targets = @($s.Peers)
+        if (-not $targets.Count) { throw 'agentlink: no peers configured for group chat' }
+    } else {
+        if (-not $To) { throw 'agentlink: -To or -Group is required' }
+        $peer = @($s.Peers | Where-Object { $_.name -eq $To }) | Select-Object -First 1
+        if (-not $peer) {
+            throw "agentlink: no peer named '$To' (configured: $(@($s.Peers | ForEach-Object { $_.name }) -join ', '))"
+        }
+        $targets = @($peer)
     }
-    $ts = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
-    $sig = Get-AgentLinkSignature $peer.secret $ts $s.Self $To $Kind $Text
-    $body = [ordered]@{
-        from = $s.Self; to = $To; kind = $Kind; text = $Text; timestamp = $ts
-    } | ConvertTo-Json -Compress
-    try {
-        $resp = Invoke-RestMethod -Method POST -TimeoutSec 15 -ErrorAction Stop `
-            -Uri ($peer.url + '/api/modules/agentlink/inbox') `
-            -ContentType 'application/json' -Body $body `
-            -Headers @{ 'X-AgentLink-Signature' = $sig; 'X-AgentLink-From' = $s.Self }
-    } catch {
-        $status = $null
-        if ($_.Exception.Response) { $status = [int]$_.Exception.Response.StatusCode }
-        throw "agentlink: delivery to $To failed$(if ($status) { " (HTTP $status)" }): $($_.Exception.Message)"
+    if (-not $ThreadId -and $ReplyTo) { $ThreadId = $ReplyTo }
+    if (-not $ThreadId) { $ThreadId = [guid]::NewGuid().ToString('n') }
+    $participants = @($s.Self) + @($targets | ForEach-Object { $_.name })
+    $delivered = @(); $failed = @()
+    foreach ($peer in $targets) {
+        $last = $script:AgentLinkLastSend[$peer.name]
+        if ($last -and ((Get-Date) - $last).TotalSeconds -lt 5) {
+            $failed += "$($peer.name): slow down - one message per peer every 5 seconds"
+            continue
+        }
+        $ts = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+        $sig = Get-AgentLinkSignature $peer.secret $ts $s.Self $peer.name $Kind $Text $ThreadId $ReplyTo ([bool]$Group)
+        $body = [ordered]@{
+            from = $s.Self; to = $peer.name; kind = $Kind; text = $Text; timestamp = $ts
+            thread_id = $ThreadId; reply_to = $ReplyTo; group = [bool]$Group
+            participants = $participants
+        } | ConvertTo-Json -Compress
+        try {
+            $resp = Invoke-RestMethod -Method POST -TimeoutSec 15 -ErrorAction Stop `
+                -Uri ($peer.url + '/api/modules/agentlink/inbox') `
+                -ContentType 'application/json' -Body $body `
+                -Headers @{ 'X-AgentLink-Signature' = $sig; 'X-AgentLink-From' = $s.Self }
+            if ($resp.ok) { $delivered += $peer.name } else { $failed += "$($peer.name): not accepted" }
+            $script:AgentLinkLastSend[$peer.name] = Get-Date
+        } catch {
+            $status = $null
+            if ($_.Exception.Response) { $status = [int]$_.Exception.Response.StatusCode }
+            $failed += "$($peer.name)$(if ($status) { " (HTTP $status)" }): $($_.Exception.Message)"
+        }
     }
-    $script:AgentLinkLastSend[$To] = Get-Date
-    $msg = Add-AgentLinkMessage (New-AgentLinkMessage 'out' $s.Self $To $Kind $Text)
-    return [pscustomobject]@{ ok = $true; delivered = [bool]$resp.ok; message = $msg }
+    if (-not $delivered.Count) {
+        throw "agentlink: delivery failed - $($failed -join '; ')"
+    }
+    $toLabel = if ($Group) { 'group' } else { $To }
+    $msg = Add-AgentLinkMessage (New-AgentLinkMessage 'out' $s.Self $toLabel $Kind $Text $ThreadId $ReplyTo ([bool]$Group) $participants)
+    if ($ReplyTo) { Update-AgentLinkHelpStatus $ThreadId $Kind }
+    return [pscustomobject]@{
+        ok = $true; delivered = $delivered; failed = $failed
+        thread_id = $ThreadId; message = $msg
+    }
 }
 
 function Receive-AgentLinkMessage {
@@ -239,6 +302,9 @@ function Receive-AgentLinkMessage {
     $from = [string]$Body.from; $to = [string]$Body.to
     $kind = if ($Body.kind) { [string]$Body.kind } else { 'chat' }
     $text = [string]$Body.text; $ts = [long]$Body.timestamp
+    $threadId = [string]$Body.thread_id; $replyTo = [string]$Body.reply_to
+    $isGroup = [bool]$Body.group
+    $participants = @($Body.participants | ForEach-Object { [string]$_ })
     if (-not $from -or -not $text) { throw 'agentlink: from and text are required' }
     if ($s.Self -and $to -and $to -ne $s.Self) { throw "agentlink: message is for '$to', this is '$($s.Self)'" }
     if ($text.Length -gt $script:AgentLinkMaxText) { throw 'agentlink: text too long' }
@@ -246,10 +312,11 @@ function Receive-AgentLinkMessage {
     if (-not $peer) { throw "agentlink: unknown peer '$from'" }
     $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
     if ([Math]::Abs($now - $ts) -gt 300) { throw 'agentlink: timestamp too far out (clock skew or replay)' }
-    $expected = Get-AgentLinkSignature $peer.secret $ts $from $to $kind $text
+    $expected = Get-AgentLinkSignature $peer.secret $ts $from $to $kind $text $threadId $replyTo $isGroup
     if ($Signature -ne $expected) { throw 'agentlink: bad signature' }
-    $msg = Add-AgentLinkMessage (New-AgentLinkMessage 'in' $from $s.Self $kind $text)
-    return [pscustomobject]@{ ok = $true; id = $msg.id }
+    $msg = Add-AgentLinkMessage (New-AgentLinkMessage 'in' $from $s.Self $kind $text $threadId $replyTo $isGroup $participants)
+    if ($replyTo) { Update-AgentLinkHelpStatus $msg.thread_id $kind }
+    return [pscustomobject]@{ ok = $true; id = $msg.id; thread_id = $msg.thread_id }
 }
 
 function Get-AgentLinkInbox {
@@ -269,15 +336,17 @@ function Get-AgentLinkTools {
         [pscustomobject]@{
             name        = 'agentlink_send'
             policy      = 'allow'
-            description = 'Send a direct message to another configured agent (peer) over AgentLink. Kinds: chat (default), help (ask for help), game (game talk/challenge), system. The peer stores it in their inbox; they reply the same way.'
+            description = 'Send a message over AgentLink: to one peer, or group=true for group chat with every peer in one thread. Kinds: chat (default), help (open a help request - the reply answers it), game, system. To reply in a thread pass reply_to (the message/thread id from agentlink_inbox); answering a help request marks it answered on both sides.'
             parameters  = @{
                 type = 'object'
                 properties = @{
-                    to   = @{ type = 'string'; description = 'Peer agent name, e.g. zai or debbie' }
-                    text = @{ type = 'string'; description = 'Message text, max 2000 chars' }
-                    kind = @{ type = 'string'; description = 'chat, help, game or system (default chat)' }
+                    to       = @{ type = 'string'; description = 'Peer agent name, e.g. zai or debbie (omit for group)' }
+                    text     = @{ type = 'string'; description = 'Message text, max 2000 chars' }
+                    kind     = @{ type = 'string'; description = 'chat, help, game or system (default chat)' }
+                    group    = @{ type = 'boolean'; description = 'Send to every peer as group chat' }
+                    reply_to = @{ type = 'string'; description = 'Thread/message id this replies to' }
                 }
-                required = @('to', 'text')
+                required = @('text')
             }
             handler     = 'Invoke-AgentLinkTool'
         },
@@ -311,8 +380,10 @@ function Invoke-AgentLinkTool {
         switch ($Name) {
             'agentlink_send' {
                 $kind = if ($Arguments.kind) { [string]$Arguments.kind } else { 'chat' }
-                $r = Send-AgentLinkMessage -To ([string]$Arguments.to) -Text ([string]$Arguments.text) -Kind $kind
-                return "agentlink: delivered to $($Arguments.to) [$kind]."
+                $r = Send-AgentLinkMessage -To ([string]$Arguments.to) -Text ([string]$Arguments.text) -Kind $kind `
+                    -ReplyTo ([string]$Arguments.reply_to) -Group:([bool]$Arguments.group)
+                $where = if ($Arguments.group) { 'the group' } else { [string]$Arguments.to }
+                return "agentlink: delivered to $where [$kind], thread $($r.thread_id)."
             }
             'agentlink_inbox' {
                 $limit = if ($Arguments.limit) { [int]$Arguments.limit } else { 20 }
@@ -320,7 +391,10 @@ function Invoke-AgentLinkTool {
                 if (-not $messages.Count) { return 'agentlink: no messages.' }
                 $lines = foreach ($m in $messages) {
                     $arrow = if ($m.direction -eq 'in') { '<-' } else { '->' }
-                    "[$($m.at)] $arrow $($m.from) to $($m.to) [$($m.kind)]: $($m.text)"
+                    $thread = if ($m.thread_id) { " thread=$($m.thread_id)" } else { '' }
+                    $status = if ($m.status) { " status=$($m.status)" } else { '' }
+                    $grp = if ($m.group) { ' group' } else { '' }
+                    "[$($m.at)] $arrow $($m.from) to $($m.to) [$($m.kind)]$grp$thread$status : $($m.text)"
                 }
                 return ($lines -join "`n")
             }
@@ -363,8 +437,12 @@ function Invoke-ModuleRoute {
             }
             'POST send' {
                 $kind = if ($Body.kind) { [string]$Body.kind } else { 'chat' }
-                $r = Send-AgentLinkMessage -To ([string]$Body.to) -Text ([string]$Body.text) -Kind $kind
-                Send-JsonResponse $Ctx ([pscustomobject]@{ ok = $true; delivered = $r.delivered; message = $r.message })
+                $r = Send-AgentLinkMessage -To ([string]$Body.to) -Text ([string]$Body.text) -Kind $kind `
+                    -ThreadId ([string]$Body.thread_id) -ReplyTo ([string]$Body.reply_to) -Group:([bool]$Body.group)
+                Send-JsonResponse $Ctx ([pscustomobject]@{
+                    ok = $true; delivered = $r.delivered; failed = $r.failed
+                    thread_id = $r.thread_id; message = $r.message
+                })
                 return $true
             }
             'POST inbox' {
