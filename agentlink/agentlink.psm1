@@ -372,7 +372,7 @@ function Set-AgentLinkConfig {
     <#
     .SYNOPSIS
     Set this agent's name and address book. Peers: array of
-    @{ name='zai'; url='http://100.122.132.57:7795'; secret='...';
+    @{ name='zai'; url='http://<tailnet-ip>:7795'; secret='...';
        trust='owner|pool|friend'; id='al1-...';
        transports=@{ whatsapp='+44...'; telegram='@name'; email='a@b.c' } }.
     Omitting a peer's secret keeps the stored one. Identity, pending

@@ -34,11 +34,11 @@ On each agent, once (PowerShell, inside the container / app folder):
 Import-Module ./modules/agentlink/agentlink.psm1
 # On Debbie:
 Set-AgentLinkConfig -Self debbie -Peers @(
-  @{ name='zai'; url='http://100.122.132.57:7795'; secret='<shared secret>' }
+  @{ name='zai'; url='http://<tailnet-ip-of-zai>:7795'; secret='<shared secret>' }
 )
 # On Zai, mirror it:
 Set-AgentLinkConfig -Self zai -Peers @(
-  @{ name='debbie'; url='http://100.120.225.118:7795'; secret='<same shared secret>' }
+  @{ name='debbie'; url='http://<tailnet-ip-of-debbie>:7795'; secret='<same shared secret>' }
 )
 ```
 
