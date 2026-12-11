@@ -381,7 +381,7 @@ function Set-AgentLinkConfig {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][string]$Self,
-        [Parameter(Mandatory)][array]$Peers,
+        [Parameter(Mandatory)][AllowEmptyCollection()][array]$Peers,
         [string]$SelfUrl = '',
         [array]$Capabilities = @()
     )
