@@ -21,6 +21,6 @@
     "agentlink_discover"
   ],
   "toolsFunction": "Get-AgentLinkTools",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "startFunction": "Start-AgentLinkDiscovery"
 }

@@ -361,8 +361,8 @@ function Get-AgentLinkSettings {
         SelfUrl      = ([string]$cfg.self_url).TrimEnd('/')
         Capabilities = @($cfg.capabilities | ForEach-Object { [string]$_ })
         Peers        = $peers
-        Pending      = @($cfg.pending)
-        Outbox       = @($cfg.outbox)
+        Pending      = @($cfg.pending | Where-Object { $_ -and $_.name })
+        Outbox       = @($cfg.outbox | Where-Object { $_ -and $_.id })
     }
 }
 
@@ -553,7 +553,7 @@ function Add-AgentLinkOutbox {
     }
     if (-not $via) { return $false }
     $cfg = Read-AgentLinkConfigRaw
-    $box = @($cfg.outbox) + @([pscustomobject]@{
+    $box = @($cfg.outbox | Where-Object { $_ -and $_.id }) + @([pscustomobject]@{
         id = [guid]::NewGuid().ToString('n'); to = $Peer.name; to_id = [string]$Peer.id
         via = $via; contact = [string]$Peer.transports.$via
         kind = $Kind; resource = $Resource; text = $Text
@@ -802,7 +802,7 @@ function Save-AgentLinkDiscovered {
         }
     }
     $cfg = Read-AgentLinkConfigRaw
-    $pending = @($cfg.pending)
+    $pending = @($cfg.pending | Where-Object { $_ -and $_.name })
     $found = $false
     foreach ($item in $pending) {
         if (($id -and $item.id -eq $id) -or $item.name -eq $name) {
