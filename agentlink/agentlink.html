@@ -1,0 +1,122 @@
+<!doctype html>
+<!-- modules\agentlink\agentlink.html - dashboard pane.
+     Chat with peer agents. Talks only to /api/modules/agentlink/* on the
+     authenticated dashboard; peer secrets are never rendered back. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AgentLink - PowerAgent</title>
+<link rel="stylesheet" href="/assets/theme.css">
+<script src="/assets/embed.js"></script>
+<style>
+  body { font-family: var(--sans, system-ui, sans-serif); background: var(--bg, #10131a); color: var(--txt, #e8ecf4); margin: 1rem; }
+  .wrap { max-width: 52rem; margin: 0 auto; display: grid; gap: 1rem; }
+  .card { border: 1px solid var(--line, #2a3040); background: var(--panel, #171b26); border-radius: 12px; padding: 1rem 1.1rem; }
+  button { padding: .45rem 1rem; border-radius: 8px; cursor: pointer; border: 1px solid var(--line, #2a3040); background: var(--panel, #1d2230); color: inherit; }
+  button.primary { background: #2f6fed; border-color: #2f6fed; color: #fff; font-weight: 600; }
+  select, textarea, input { border-radius: 8px; padding: .5rem; box-sizing: border-box; }
+  textarea { width: 100%; min-height: 3.2rem; }
+  .muted { color: var(--dim, #9aa4b8); font-size: .9em; }
+  .badge { display: inline-block; padding: .1rem .55rem; border-radius: 999px; font-size: .78em;
+           border: 1px solid var(--line, #2a3040); color: var(--dim, #9aa4b8); margin-right: .35rem; }
+  .badge.kind-help { color: #fbbf24; border-color: #fbbf2455; }
+  .badge.kind-game { color: #4ade80; border-color: #4ade8055; }
+  .chat { display: grid; gap: .55rem; max-height: 34rem; overflow-y: auto; padding-right: .3rem; }
+  .msg { max-width: 82%; border: 1px solid var(--line, #2a3040); border-radius: 14px; padding: .55rem .85rem; }
+  .msg.in { justify-self: start; border-bottom-left-radius: 4px; }
+  .msg.out { justify-self: end; border-bottom-right-radius: 4px; background: #2f6fed22; border-color: #2f6fed55; }
+  .msg .who { font-size: .8em; color: var(--dim, #9aa4b8); margin-bottom: .15rem; }
+  .msg time { display: block; margin-top: .25rem; font-size: .75em; color: var(--dim, #9aa4b8); }
+  .row { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; }
+  .empty { color: var(--dim, #9aa4b8); }
+  h2, h3 { margin: 0 0 .6rem; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <section class="card">
+    <h2>💬 AgentLink</h2>
+    <p class="muted" id="state">Loading…</p>
+    <div id="peers"></div>
+  </section>
+
+  <section class="card">
+    <div class="chat" id="chat"><p class="empty">Loading messages…</p></div>
+  </section>
+
+  <section class="card">
+    <div class="row" style="margin-bottom:.6rem">
+      <label>To <select id="to"></select></label>
+      <label>Kind
+        <select id="kind">
+          <option value="chat">chat</option>
+          <option value="help">help</option>
+          <option value="game">game</option>
+          <option value="system">system</option>
+        </select>
+      </label>
+      <button id="refresh" type="button">Refresh</button>
+      <button id="markread" type="button">Mark read</button>
+    </div>
+    <textarea id="text" placeholder="Message to the other agent…"></textarea>
+    <div class="row" style="margin-top:.6rem">
+      <button id="send" class="primary" type="button">Send</button>
+      <span class="muted" id="sendstate" aria-live="polite"></span>
+    </div>
+  </section>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let SELF = '';
+
+async function api(method, action, body) {
+  const r = await fetch('/api/modules/agentlink/' + action, {
+    method, headers: { 'Content-Type': 'application/json' },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  return r.json();
+}
+async function refresh() {
+  const s = await api('GET', 'state');
+  const c = s.config || {};
+  SELF = c.self || '';
+  $('state').textContent = SELF
+    ? 'I am ' + SELF + ' · ' + (s.unread || 0) + ' unread · secrets ' + c.protection
+    : 'Not configured yet - set self/peers via Set-AgentLinkConfig.';
+  $('peers').innerHTML = (c.peers || []).map(p =>
+    '<span class="badge">🤖 ' + esc(p.name) + ' · ' + esc(p.url) + '</span>').join('');
+  const sel = $('to');
+  const current = sel.value;
+  sel.innerHTML = (c.peers || []).map(p => '<option value="' + esc(p.name) + '">' + esc(p.name) + '</option>').join('');
+  if (current) sel.value = current;
+
+  const m = await api('GET', 'messages');
+  const messages = m.messages || [];
+  if (!messages.length) { $('chat').innerHTML = '<p class="empty">No messages yet. Say hello below. 👋</p>'; return; }
+  $('chat').innerHTML = messages.map(msg =>
+    '<div class="msg ' + esc(msg.direction) + '">' +
+    '<div class="who">' + esc(msg.from) + ' → ' + esc(msg.to) +
+    ' <span class="badge kind-' + esc(msg.kind) + '">' + esc(msg.kind) + '</span></div>' +
+    '<div>' + esc(msg.text) + '</div>' +
+    '<time>' + esc(String(msg.at || '').replace('T', ' ').slice(0, 19)) + '</time></div>'
+  ).join('');
+  $('chat').scrollTop = $('chat').scrollHeight;
+}
+$('send').onclick = async () => {
+  const to = $('to').value, text = $('text').value.trim(), kind = $('kind').value;
+  if (!to || !text) { $('sendstate').textContent = 'Pick a peer and write something first.'; return; }
+  $('sendstate').textContent = 'Sending…';
+  const r = await api('POST', 'send', { to, text, kind });
+  $('sendstate').textContent = r.ok ? 'Delivered to ' + to + '.' : ('Error: ' + r.error);
+  if (r.ok) $('text').value = '';
+  refresh();
+};
+$('refresh').onclick = refresh;
+$('markread').onclick = async () => { await api('POST', 'read', {}); refresh(); };
+refresh();
+setInterval(refresh, 15000);
+</script>
+</body>
+</html>
