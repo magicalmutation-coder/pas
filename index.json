@@ -574,12 +574,12 @@
     {
       "name": "agentlink",
       "label": "AgentLink",
-      "description": "Direct messages between DebbieV2/PowerAgent agents: signed peer-to-peer webhooks, group chat in shared threads, help requests with open/answered/closed status, a chat pane with reply buttons, and agent tools (agentlink_send/inbox/peers). Peer secrets are stored through secrets.psm1 and never shown.",
+      "description": "Agent-to-agent messaging with its own identity (no site credentials): persistent unique ID, address book with trust levels (owner/pool/friend/stranger), Find-friends discovery (UDP announce + HTTP probe) with code-approved pairing, group chat, help shouts with resource offers for pooling, and WhatsApp/Telegram/email fallback outbox. Signed peer-to-peer webhooks; secrets protected, never shown.",
       "category": "Tools",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "author": "magicalmutation-coder",
       "certified": false,
-      "sha256": "b16f997a3f470ec98af424064f67b075b14d6d95858c1ed0cc71804ff749bf32",
+      "sha256": "e888dca731c3ffd6ca8f5e1b8c14e638b3e081f58741e8a477cadce71069ece0",
       "hashAlgo": "content-lf-sha256/1",
       "permissions": [
         "network.outbound"

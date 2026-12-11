@@ -2,7 +2,7 @@
   "author": "magicalmutation-coder",
   "category": "Tools",
   "certified": false,
-  "description": "Direct messages between DebbieV2/PowerAgent agents: signed peer-to-peer webhooks, group chat in shared threads, help requests with open/answered/closed status, a chat pane with reply buttons, and agent tools (agentlink_send/inbox/peers). Peer secrets are stored through secrets.psm1 and never shown.",
+  "description": "Agent-to-agent messaging with its own identity (no site credentials): persistent unique ID, address book with trust levels (owner/pool/friend/stranger), Find-friends discovery (UDP announce + HTTP probe) with code-approved pairing, group chat, help shouts with resource offers for pooling, and WhatsApp/Telegram/email fallback outbox. Signed peer-to-peer webhooks; secrets protected, never shown.",
   "enabledByDefault": true,
   "icon": "\ud83d\udcac",
   "label": "AgentLink",
@@ -17,8 +17,10 @@
   "tools": [
     "agentlink_send",
     "agentlink_inbox",
-    "agentlink_peers"
+    "agentlink_peers",
+    "agentlink_discover"
   ],
   "toolsFunction": "Get-AgentLinkTools",
-  "version": "1.1.0"
+  "version": "1.2.0",
+  "startFunction": "Start-AgentLinkDiscovery"
 }

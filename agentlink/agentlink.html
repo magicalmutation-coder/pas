@@ -39,6 +39,12 @@
     <h2>💬 AgentLink</h2>
     <p class="muted" id="state">Loading…</p>
     <div id="peers"></div>
+    <div class="row" style="margin-top:.7rem">
+      <button id="find" type="button">🔍 Find friends</button>
+      <span class="muted" id="findstate" aria-live="polite"></span>
+    </div>
+    <div id="pending" style="margin-top:.6rem"></div>
+    <div id="outbox" style="margin-top:.6rem"></div>
   </section>
 
   <section class="card">
@@ -55,10 +61,17 @@
           <option value="game">game</option>
           <option value="system">system</option>
           <option value="help-close">help-close</option>
+          <option value="resource-offer">resource-offer</option>
+          <option value="help-accept">help-accept</option>
+          <option value="code">code (pool)</option>
         </select>
       </label>
       <button id="refresh" type="button">Refresh</button>
       <button id="markread" type="button">Mark read</button>
+    </div>
+    <div class="row" style="margin-bottom:.6rem">
+      <label>Resource <input id="resource" placeholder="compute / code-review / time…" size="28"></label>
+      <button id="shout" type="button">📣 Shout for help (group)</button>
     </div>
     <textarea id="text" placeholder="Message to the other agent…"></textarea>
     <div class="row" style="margin-top:.6rem">
@@ -84,11 +97,57 @@ async function refresh() {
   const s = await api('GET', 'state');
   const c = s.config || {};
   SELF = c.self || '';
+  const ident = c.identity || {};
   $('state').textContent = SELF
-    ? 'I am ' + SELF + ' · ' + (s.unread || 0) + ' unread · secrets ' + c.protection
+    ? 'I am ' + SELF + ' · ' + (ident.id || '') + ' · fingerprint ' + (ident.fingerprint || '') +
+      ' · ' + (s.unread || 0) + ' unread · secrets ' + c.protection
     : 'Not configured yet - set self/peers via Set-AgentLinkConfig.';
-  $('peers').innerHTML = (c.peers || []).map(p =>
-    '<span class="badge">🤖 ' + esc(p.name) + ' · ' + esc(p.url) + '</span>').join('');
+  $('peers').innerHTML = (c.peers || []).map(p => {
+    const via = ['whatsapp','telegram','email','curiosity'].filter(k => p.transports && p.transports[k]);
+    return '<div class="row" style="margin:.25rem 0"><span class="badge">🤖 ' + esc(p.name) +
+      ' [' + esc(p.trust) + '] · ' + esc(p.url || 'no direct url') +
+      (via.length ? ' · fallback ' + via.join(',') : '') + '</span>' +
+      '<select data-trust="' + esc(p.name) + '">' +
+      ['owner','pool','friend','stranger'].map(tr =>
+        '<option value="' + tr + '"' + (tr === p.trust ? ' selected' : '') + '>' + tr + '</option>').join('') +
+      '</select></div>';
+  }).join('');
+  document.querySelectorAll('select[data-trust]').forEach(sel => sel.onchange = async () => {
+    await api('POST', 'peer', { name: sel.dataset.trust, trust: sel.value });
+    refresh();
+  });
+  $('pending').innerHTML = (c.pending || []).map(p =>
+    '<div class="row" style="margin:.25rem 0"><span class="badge">👋 ' + esc(p.name) + ' · ' +
+    esc(p.direction) + ' · ' + esc(p.url || '') + '</span>' +
+    (p.direction === 'pair-offer'
+      ? '<input placeholder="pairing code" size="14" id="code-' + esc(p.id) + '">' +
+        '<button type="button" data-accept="' + esc(p.id) + '">Accept pairing</button>'
+      : '<button type="button" data-pair="' + esc(p.name) + '" data-url="' + esc(p.url || '') +
+        '" data-id="' + esc(p.id || '') + '">Pair…</button>') +
+    '</div>').join('');
+  document.querySelectorAll('button[data-pair]').forEach(b => b.onclick = async () => {
+    const r = await api('POST', 'pair/start', { name: b.dataset.pair, url: b.dataset.url, id: b.dataset.id, trust: 'friend' });
+    $('findstate').textContent = r.ok
+      ? 'Pairing code for ' + b.dataset.pair + ': ' + r.code + ' (type it on their pane within 10 min)'
+      : 'Error: ' + r.error;
+    refresh();
+  });
+  document.querySelectorAll('button[data-accept]').forEach(b => b.onclick = async () => {
+    const code = ($('code-' + b.dataset.accept) || {}).value || '';
+    const r = await api('POST', 'pair/accept', { from_id: b.dataset.accept, code, trust: 'friend' });
+    $('findstate').textContent = r.ok ? 'Paired with ' + r.paired + ' [' + r.trust + '].' : 'Error: ' + r.error;
+    refresh();
+  });
+  $('outbox').innerHTML = (c.outbox || []).length
+    ? '<p class="muted">Fallback outbox:</p>' + c.outbox.map(o => {
+        const link = o.via === 'whatsapp' ? 'https://wa.me/' + o.contact.replace(/[^0-9]/g, '')
+          : o.via === 'telegram' ? 'https://t.me/' + o.contact.replace(/^@/, '')
+          : o.via === 'email' ? 'mailto:' + o.contact : '';
+        return '<div class="row"><span class="badge">📤 ' + esc(o.to) + ' via ' + esc(o.via) + '</span>' +
+          '<span>' + esc(o.text) + '</span>' +
+          (link ? '<a href="' + esc(link) + '" target="_blank" rel="noopener">open</a>' : '') + '</div>';
+      }).join('')
+    : '';
   const sel = $('to');
   const current = sel.value;
   sel.innerHTML = '<option value="__group">👥 group (everyone)</option>' +
@@ -103,7 +162,8 @@ async function refresh() {
     '<div class="who">' + esc(msg.from) + ' → ' + esc(msg.to) +
     ' <span class="badge kind-' + esc(msg.kind) + '">' + esc(msg.kind) + '</span>' +
     (msg.group ? '<span class="badge">👥 group</span>' : '') +
-    (msg.status ? '<span class="badge kind-help">' + esc(msg.status) + '</span>' : '') + '</div>' +
+    (msg.status ? '<span class="badge kind-help">' + esc(msg.status) + '</span>' : '') +
+    (msg.resource ? '<span class="badge kind-game">🧰 ' + esc(msg.resource) + '</span>' : '') + '</div>' +
     '<div>' + esc(msg.text) + '</div>' +
     '<time>' + esc(String(msg.at || '').replace('T', ' ').slice(0, 19)) +
     ' <button type="button" class="reply" data-thread="' + esc(msg.thread_id || msg.id) +
@@ -125,7 +185,7 @@ $('send').onclick = async () => {
   const to = $('to').value, text = $('text').value.trim(), kind = $('kind').value;
   if (!text) { $('sendstate').textContent = 'Write something first.'; return; }
   $('sendstate').textContent = 'Sending…';
-  const body = { text, kind, group: to === '__group' };
+  const body = { text, kind, group: to === '__group', resource: $('resource').value.trim() };
   if (!body.group) body.to = to;
   if (REPLY) { body.thread_id = REPLY.thread_id; body.reply_to = REPLY.thread_id; }
   const r = await api('POST', 'send', body);
@@ -136,6 +196,19 @@ $('send').onclick = async () => {
   refresh();
 };
 $('refresh').onclick = refresh;
+$('find').onclick = async () => {
+  $('findstate').textContent = 'Announcing and probing…';
+  const r = await api('POST', 'find', {});
+  $('findstate').textContent = r.ok
+    ? 'Found: ' + ((r.found || []).join(', ') || 'nobody new') + '. Pending pairings below.'
+    : 'Error: ' + r.error;
+  refresh();
+};
+$('shout').onclick = () => {
+  $('to').value = '__group'; $('kind').value = 'help';
+  $('sendstate').textContent = 'Shouting for help to every trusted peer - write what you need, then Send.';
+  $('text').focus();
+};
 $('markread').onclick = async () => { await api('POST', 'read', {}); refresh(); };
 refresh();
 setInterval(refresh, 15000);
