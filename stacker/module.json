@@ -1,7 +1,7 @@
 {
   "name": "stacker",
   "label": "Mutant Stacker",
-  "description": "Stack the tubes as high as you can without toppling them. An arcade game from glyndavies.co.uk, ported to run inside the dashboard.",
+  "description": "Stack the tubes as high as you can without toppling them. An arcade game from curiositycomputing.co.uk, ported to run inside the dashboard.",
   "version": "1.0",
   "enabledByDefault": true,
   "category": "Games",

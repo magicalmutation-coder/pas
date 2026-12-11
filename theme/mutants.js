@@ -1,6 +1,6 @@
 /* assets\mutants.js
  *
- * Draws the mutants: pure inline SVG in the same shapes as glyndavies.co.uk
+ * Draws the mutants: pure inline SVG in the same shapes as curiositycomputing.co.uk
  * (includes\mutants.php), so nothing here depends on an image file. Each tube is
  * built from three small decisions — a palette, a face and an accessory — which
  * is why 26 of them fit in a table rather than in 26 drawings.

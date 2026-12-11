@@ -3,7 +3,7 @@
     {
       "name": "asteroids",
       "label": "Mutant Asteroids",
-      "description": "Blast the tumbling mutants apart. An arcade game from glyndavies.co.uk, ported to run inside the dashboard.",
+      "description": "Blast the tumbling mutants apart. An arcade game from curiositycomputing.co.uk, ported to run inside the dashboard.",
       "category": "Games",
       "version": "1.0",
       "author": "magicalmutation-coder",
@@ -162,7 +162,7 @@
     {
       "name": "breakout",
       "label": "Test Tube Breakout",
-      "description": "Smash the lab's tubes with a bouncing mutant. An arcade game from glyndavies.co.uk, ported to run inside the dashboard.",
+      "description": "Smash the lab's tubes with a bouncing mutant. An arcade game from curiositycomputing.co.uk, ported to run inside the dashboard.",
       "category": "Games",
       "version": "1.0",
       "author": "magicalmutation-coder",
@@ -192,7 +192,7 @@
     {
       "name": "defender",
       "label": "Mutant Defender",
-      "description": "Guard the little mutants on the ground. An arcade game from glyndavies.co.uk, ported to run inside the dashboard.",
+      "description": "Guard the little mutants on the ground. An arcade game from curiositycomputing.co.uk, ported to run inside the dashboard.",
       "category": "Games",
       "version": "1.0",
       "author": "magicalmutation-coder",
@@ -207,7 +207,7 @@
     {
       "name": "galaga",
       "label": "Deluxe Galaga",
-      "description": "Swooping mutants, diving mutants, Challenge waves. An arcade game from glyndavies.co.uk, ported to run inside the dashboard.",
+      "description": "Swooping mutants, diving mutants, Challenge waves. An arcade game from curiositycomputing.co.uk, ported to run inside the dashboard.",
       "category": "Games",
       "version": "1.0",
       "author": "magicalmutation-coder",
@@ -279,7 +279,7 @@
     {
       "name": "invaders",
       "label": "Mutant Invaders",
-      "description": "Shoot the marching mutants before they reach the tube rack. An arcade game from glyndavies.co.uk, ported to run inside the dashboard.",
+      "description": "Shoot the marching mutants before they reach the tube rack. An arcade game from curiositycomputing.co.uk, ported to run inside the dashboard.",
       "category": "Games",
       "version": "1.0",
       "author": "magicalmutation-coder",
@@ -294,7 +294,7 @@
     {
       "name": "memory",
       "label": "Mutant Memory-Match",
-      "description": "Flip the tubes and find the pairs. An arcade game from glyndavies.co.uk, ported to run inside the dashboard.",
+      "description": "Flip the tubes and find the pairs. An arcade game from curiositycomputing.co.uk, ported to run inside the dashboard.",
       "category": "Games",
       "version": "1.0",
       "author": "magicalmutation-coder",
@@ -309,7 +309,7 @@
     {
       "name": "missile",
       "label": "Mutant Missile Command",
-      "description": "Blast the falling mutants out of the sky. An arcade game from glyndavies.co.uk, ported to run inside the dashboard.",
+      "description": "Blast the falling mutants out of the sky. An arcade game from curiositycomputing.co.uk, ported to run inside the dashboard.",
       "category": "Games",
       "version": "1.0",
       "author": "magicalmutation-coder",
@@ -324,7 +324,7 @@
     {
       "name": "pong",
       "label": "Mutant Pong",
-      "description": "First to ten against the machine. An arcade game from glyndavies.co.uk, ported to run inside the dashboard.",
+      "description": "First to ten against the machine. An arcade game from curiositycomputing.co.uk, ported to run inside the dashboard.",
       "category": "Games",
       "version": "1.0",
       "author": "magicalmutation-coder",
@@ -387,7 +387,7 @@
     {
       "name": "snake",
       "label": "Tube Snake",
-      "description": "Eat the orbs, grow longer, and do not eat yourself. An arcade game from glyndavies.co.uk, ported to run inside the dashboard.",
+      "description": "Eat the orbs, grow longer, and do not eat yourself. An arcade game from curiositycomputing.co.uk, ported to run inside the dashboard.",
       "category": "Games",
       "version": "1.0",
       "author": "magicalmutation-coder",
@@ -402,7 +402,7 @@
     {
       "name": "stacker",
       "label": "Mutant Stacker",
-      "description": "Stack the tubes as high as you can without toppling them. An arcade game from glyndavies.co.uk, ported to run inside the dashboard.",
+      "description": "Stack the tubes as high as you can without toppling them. An arcade game from curiositycomputing.co.uk, ported to run inside the dashboard.",
       "category": "Games",
       "version": "1.0",
       "author": "magicalmutation-coder",
@@ -454,7 +454,7 @@
     {
       "name": "theme",
       "label": "Theme",
-      "description": "The dashboard's look as data: Midnight, Mutant Lab, Brass Tome and Amber Terminal, each one entry in themes.json. Choosing a theme sets the colour tokens and can add the CRT lines and the test-tube mutants down the edges - the same mutants as glyndavies.co.uk, drawn as inline SVG so there is no image to keep in step. Everything it needs is served from its own folder, so uninstalling it leaves nothing behind and the dashboard falls back to its built-in look.",
+      "description": "The dashboard's look as data: Midnight, Mutant Lab, Brass Tome and Amber Terminal, each one entry in themes.json. Choosing a theme sets the colour tokens and can add the CRT lines and the test-tube mutants down the edges - the same mutants as curiositycomputing.co.uk, drawn as inline SVG so there is no image to keep in step. Everything it needs is served from its own folder, so uninstalling it leaves nothing behind and the dashboard falls back to its built-in look.",
       "category": "Look",
       "version": "1.3",
       "author": "magicalmutation-coder",
@@ -507,7 +507,7 @@
     {
       "name": "whack",
       "label": "Whack-a-Mutant",
-      "description": "Thirty seconds, nine tubes, one hammer of a hand. An arcade game from glyndavies.co.uk, ported to run inside the dashboard.",
+      "description": "Thirty seconds, nine tubes, one hammer of a hand. An arcade game from curiositycomputing.co.uk, ported to run inside the dashboard.",
       "category": "Games",
       "version": "1.0",
       "author": "magicalmutation-coder",

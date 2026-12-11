@@ -1,7 +1,7 @@
 {
   "name": "asteroids",
   "label": "Mutant Asteroids",
-  "description": "Blast the tumbling mutants apart. An arcade game from glyndavies.co.uk, ported to run inside the dashboard.",
+  "description": "Blast the tumbling mutants apart. An arcade game from curiositycomputing.co.uk, ported to run inside the dashboard.",
   "version": "1.0",
   "enabledByDefault": true,
   "category": "Games",

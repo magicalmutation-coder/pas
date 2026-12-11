@@ -13,7 +13,7 @@
   {
     "id": "lab",
     "label": "Mutant Lab",
-    "description": "Phosphor green on black, monospace throughout, CRT lines over the page and test tubes down both edges. Ported from glyndavies.co.uk - the mutants are the same ones, pure SVG, and they change on every visit.",
+    "description": "Phosphor green on black, monospace throughout, CRT lines over the page and test tubes down both edges. Ported from curiositycomputing.co.uk - the mutants are the same ones, pure SVG, and they change on every visit.",
     "swatch": ["#000000", "#00ff66", "#0a3d1e"],
     "vars": {
       "--bg": "#000000",

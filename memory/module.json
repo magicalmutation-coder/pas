@@ -1,7 +1,7 @@
 {
   "name": "memory",
   "label": "Mutant Memory-Match",
-  "description": "Flip the tubes and find the pairs. An arcade game from glyndavies.co.uk, ported to run inside the dashboard.",
+  "description": "Flip the tubes and find the pairs. An arcade game from curiositycomputing.co.uk, ported to run inside the dashboard.",
   "version": "1.0",
   "enabledByDefault": true,
   "category": "Games",

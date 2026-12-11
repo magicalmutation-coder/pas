@@ -1,7 +1,7 @@
 {
   "name": "breakout",
   "label": "Test Tube Breakout",
-  "description": "Smash the lab's tubes with a bouncing mutant. An arcade game from glyndavies.co.uk, ported to run inside the dashboard.",
+  "description": "Smash the lab's tubes with a bouncing mutant. An arcade game from curiositycomputing.co.uk, ported to run inside the dashboard.",
   "version": "1.0",
   "enabledByDefault": true,
   "category": "Games",

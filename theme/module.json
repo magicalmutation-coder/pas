@@ -1,7 +1,7 @@
 {
   "name": "theme",
   "label": "Theme",
-  "description": "The dashboard's look as data: Midnight, Mutant Lab, Brass Tome and Amber Terminal, each one entry in themes.json. Choosing a theme sets the colour tokens and can add the CRT lines and the test-tube mutants down the edges - the same mutants as glyndavies.co.uk, drawn as inline SVG so there is no image to keep in step. Everything it needs is served from its own folder, so uninstalling it leaves nothing behind and the dashboard falls back to its built-in look.",
+  "description": "The dashboard's look as data: Midnight, Mutant Lab, Brass Tome and Amber Terminal, each one entry in themes.json. Choosing a theme sets the colour tokens and can add the CRT lines and the test-tube mutants down the edges - the same mutants as curiositycomputing.co.uk, drawn as inline SVG so there is no image to keep in step. Everything it needs is served from its own folder, so uninstalling it leaves nothing behind and the dashboard falls back to its built-in look.",
   "version": "1.3",
   "enabledByDefault": true,
   "category": "Look",
