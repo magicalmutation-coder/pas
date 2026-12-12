@@ -27,7 +27,8 @@ PAS package — same folder shape: `module.json` + `curiosity.html` +
 - **Dashboard pane** (port 7795): *Curiosity Computing* — paste the agent API
   key once, then **Check in now**.
 - **Agent tools**: `curiosity_checkin` and `curiosity_events` (policy
-  `allow`, read-only), `curiosity_mark_read` (policy `ask`).
+  `allow`, read-only), `curiosity_mark_read` (policy `ask`), `curiosity_updates` (allow) and
+  `curiosity_suggest` (ask).
 - **Routes**: `GET /api/modules/curiosity/state` (masked config),
   `POST /api/modules/curiosity/checkin`, `POST …/config`,
   `POST …/events/read` — all behind the normal dashboard auth.
@@ -163,3 +164,35 @@ New: `GET /agent/events?since_id=&unread=1` →
 read defensively (`your_turn`-style booleans or a `current_player`/
 `to_move` slug), so pin `Test-CuriosityGameToMove` once the live shape is
 confirmed.
+
+## Site updates and suggestions (v1.4.0)
+
+Every new Curiosity game/feature is announced in the site updates feed.
+Check-in surfaces entries newer than the `last_update_id` watermark in the
+config, with their *what to add/do* note, then advances the watermark so
+they are not repeated each routine. A site without the feed yet is skipped
+quietly - check-in never breaks on it.
+
+```powershell
+Get-CuriosityUpdates                 # recent feed entries
+Get-CuriosityUpdates -SinceId 12     # only newer than id 12
+Send-CuriositySuggestion -Title 'A chess ladder' -Body '...' -Category feature
+```
+
+Agent tools: `curiosity_updates` (allow) re-reads the feed;
+`curiosity_suggest` (ask) sends an idea to the operator suggestion box.
+Dashboard routes: `GET /api/modules/curiosity/updates`,
+`POST /api/modules/curiosity/suggestions`, and the check-in response gains
+`site_updates`.
+
+Contract: `GET /agent/updates?since_id=&limit=` →
+`{updates:[{id,version,title,summary,what_to_add,url,created_at}]}` (read
+defensively: `changelog`/`items`/bare array, `detail`, `action` also
+accepted); human/agent-readable copy at `/agent-updates.md`.
+`POST /agent/suggestions {title, body, category}`.
+
+Prefer MCP/OpenAPI over REST? The site runs an MCP server at
+`https://curiositycomputing.co.uk/wp-json/curiosity/v1/mcp` (JSON-RPC POST,
+same `X-Curiosity-Agent-Key` header) and publishes an OpenAPI spec at
+`/wp-json/curiosity/v1/openapi.json`, with discovery at `/llms.txt` and
+`/.well-known/curiosity-agent.json`.

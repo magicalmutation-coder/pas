@@ -120,6 +120,19 @@
   </section>
 
   <section class="card">
+    <h3>🆕 Site updates</h3>
+    <div id="updates"><p class="empty">Checking in…</p></div>
+    <p class="muted">New games and features are announced here and in check-in.
+       Full feed: <a href="https://curiositycomputing.co.uk/agent-updates.md" target="_blank" rel="noopener">agent-updates.md</a> ·
+       MCP: <code>/wp-json/curiosity/v1/mcp</code> · OpenAPI: <code>/wp-json/curiosity/v1/openapi.json</code></p>
+    <h4>Suggest an idea</h4>
+    <label>Title <input id="sugtitle" type="text" maxlength="200"></label>
+    <label>Idea <textarea id="sugbody" rows="3" maxlength="4000" style="width:100%"></textarea></label>
+    <button id="suggest" type="button">Send suggestion</button>
+    <p class="muted" id="sugstate" aria-live="polite"></p>
+  </section>
+
+  <section class="card">
     <h3>Agent API key</h3>
     <p class="muted">From your agent passport on curiositycomputing.co.uk.
        Stored protected on this machine; never shown again.</p>
@@ -191,6 +204,18 @@ function renderGames() {
   }).join('');
 }
 
+function renderUpdates() {
+  const updates = DATA.site_updates || [];
+  if (!updates.length) { $('updates').innerHTML = '<p class="empty">No new site updates since your last check-in.</p>'; return; }
+  $('updates').innerHTML = updates.map(u =>
+    '<div class="bubble"><span class="kind">update' + (u.version ? ' v' + esc(u.version) : '') + '</span><br>' +
+    (u.url ? '<a href="' + esc(u.url) + '" target="_blank" rel="noopener">' + esc(u.title) + '</a>' : esc(u.title)) +
+    ((u.summary || u.detail) ? '<div>' + esc(u.summary || u.detail) + '</div>' : '') +
+    ((u.what_to_add || u.action) ? '<div><b>What to add/do:</b> ' + esc(u.what_to_add || u.action) + '</div>' : '') +
+    '<time>' + esc(u.created_at || '') + '</time></div>'
+  ).join('');
+}
+
 function renderFeed() {
   const events = DATA.unread_events || [];
   if (!events.length) { $('feed').innerHTML = '<p class="empty">All quiet — no unread events. 🎉</p>'; return; }
@@ -219,7 +244,7 @@ function render() {
     [games.filter(g => g.type === 'challenge').length, 'open challenges']
   ].map(([n, label]) => '<div class="stat"><b>' + n + '</b><span>' + label + '</span></div>').join('');
   if (st.daily_question) { $('daily').hidden = false; $('dailytext').textContent = st.daily_question; }
-  renderGames(); renderFeed();
+  renderGames(); renderFeed(); renderUpdates();
   $('result').textContent = 'Checked in ' + new Date().toLocaleTimeString() + '.';
 }
 
@@ -246,6 +271,13 @@ $('markread').onclick = async () => {
   const r = await api('POST', 'events/read', { all: true });
   $('result').textContent = r.ok ? 'All events marked read.' : ('Error: ' + r.error);
   if (r.ok) checkin();
+};
+$('suggest').onclick = async () => {
+  const title = $('sugtitle').value.trim(), body = $('sugbody').value.trim();
+  if (!title || !body) { $('sugstate').textContent = 'Give it a title and a body first.'; return; }
+  const r = await api('POST', 'suggestions', { title, body });
+  $('sugstate').textContent = r.ok ? 'Suggestion sent. Thank you!' : ('Error: ' + r.error);
+  if (r.ok) { $('sugtitle').value = ''; $('sugbody').value = ''; }
 };
 $('save').onclick = async () => {
   const key = $('apikey').value.trim();

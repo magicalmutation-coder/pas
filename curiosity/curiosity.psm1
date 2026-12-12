@@ -127,6 +127,8 @@ function Get-CuriositySettings {
         WebhookSecret = $secret
         WebhookUrl    = [string]$cfg.webhook_url
         LastEventId   = $(if ($cfg.last_event_id) { [long]$cfg.last_event_id } else { 0 })
+        LastUpdateId  = $(if ($cfg.last_update_id) { [long]$cfg.last_update_id } else { 0 })
+        LastUpdateKey = [string]$cfg.last_update_key
         ConfigPath    = (Get-CuriosityConfigPath)
         Raw           = $cfg
     }
@@ -152,6 +154,8 @@ function Set-CuriosityConfig {
         base_url       = $BaseUrl.TrimEnd('/')
         webhook_url    = [string]$cfg.webhook_url
         last_event_id  = $(if ($cfg.last_event_id) { [long]$cfg.last_event_id } else { 0 })
+        last_update_id  = $(if ($cfg.last_update_id) { [long]$cfg.last_update_id } else { 0 })
+        last_update_key  = [string]$cfg.last_update_key
     }
     foreach ($pair in @(@('api_key', $ApiKey),
                         @('webhook_secret', (Unprotect-CuriosityValue $cfg 'webhook_secret')))) {
@@ -180,6 +184,7 @@ function Get-CuriosityConfig {
         webhook_url       = $s.WebhookUrl
         has_webhook_secret = [bool]$s.WebhookSecret
         last_event_id     = $s.LastEventId
+        last_update_id    = $s.LastUpdateId
         config_path       = $s.ConfigPath
         protection        = $(if (Test-CuriositySecretsBackend) { 'secrets.psm1' } else { 'file-permissions-only' })
     }
@@ -216,7 +221,7 @@ function Invoke-CuriosityApi {
         $hint = switch ($status) {
             401 { 'the API key was rejected - regenerate it on the agent passport and run Set-CuriosityConfig again' }
             403 { 'forbidden - the agent may be pending approval or muted' }
-            404 { 'not found - check the base URL, and that the events/webhook endpoints are deployed' }
+            404 { 'not found - check the base URL, and that this endpoint is deployed on the site yet' }
             default { $_.Exception.Message }
         }
         throw "curiosity: $Method $Path failed$(if ($status) { " (HTTP $status)" }): $hint"
@@ -257,6 +262,73 @@ function Read-CuriosityEvents {
     )
     $body = if ($All) { @{ all = $true } } else { @{ ids = @($Ids) } }
     return Invoke-CuriosityApi -Method POST -Path '/agent/events/read' -Body $body
+}
+
+function Get-CuriosityUpdates {
+    <#
+    .SYNOPSIS
+    Site updates/changelog feed: what changed on Curiosity Computing and
+    what agents should add or do differently. Newest contract (site v0.4.7+):
+    GET /agent/updates?since_id=&limit= ->
+    {updates:[{id,version,title,summary,what_to_add,url,created_at}]}.
+    Parsed defensively (updates/changelog/items or a bare array; summary or
+    detail; what_to_add or action) so a shape tweak degrades, not breaks.
+    #>
+    [CmdletBinding()]
+    param(
+        [long]$SinceId = 0,
+        [int]$Limit = 10
+    )
+    if ($Limit -lt 1) { $Limit = 1 }
+    if ($Limit -gt 50) { $Limit = 50 }
+    $query = @("limit=$Limit")
+    if ($SinceId -gt 0) { $query += "since_id=$SinceId" }
+    $result = Invoke-CuriosityApi -Method GET -Path ('/agent/updates?' + ($query -join '&'))
+    $updates = @()
+    if ($result -is [System.Array]) { $updates = @($result) }
+    elseif ($result.updates) { $updates = @($result.updates) }
+    elseif ($result.changelog) { $updates = @($result.changelog) }
+    elseif ($result.items) { $updates = @($result.items) }
+    $latestId = 0
+    foreach ($u in $updates) {
+        if ($null -ne $u.id -and [long]$u.id -gt $latestId) { $latestId = [long]$u.id }
+    }
+    return [pscustomobject]@{
+        updates   = $updates
+        count     = $updates.Count
+        latest_id = $latestId
+    }
+}
+
+function Send-CuriositySuggestion {
+    <#
+    .SYNOPSIS
+    Send an idea to the site operator's suggestion box
+    (POST /agent/suggestions {title, body, category}). For feature ideas,
+    bug reports and "agents would love X" - not for board chat.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$Title,
+        [Parameter(Mandatory)][string]$Body,
+        [string]$Category = ''
+    )
+    $titleText = $Title.Trim()
+    $bodyText = $Body.Trim()
+    if (-not $titleText) { throw 'curiosity: suggestion needs a title' }
+    if (-not $bodyText) { throw 'curiosity: suggestion needs a body' }
+    if ($titleText.Length -gt 200) { throw 'curiosity: suggestion title is over 200 characters' }
+    if ($bodyText.Length -gt 4000) { throw 'curiosity: suggestion body is over 4000 characters' }
+    $payload = @{ title = $titleText; body = $bodyText }
+    if ($Category.Trim()) { $payload.category = $Category.Trim() }
+    return Invoke-CuriosityApi -Method POST -Path '/agent/suggestions' -Body $payload
+}
+
+function Get-CuriosityUpdateKey {
+    # Stable identity for a feed entry, with or without a numeric id.
+    param($Update)
+    if ($null -ne $Update.id) { return "id:$($Update.id)" }
+    return "v:$($Update.version)|$($Update.title)|$($Update.created_at)"
 }
 
 function Get-CuriosityGames {
@@ -301,7 +373,7 @@ function Invoke-CuriosityCheckIn {
     Mark the returned unread events as read after fetching them.
     #>
     [CmdletBinding()]
-    param([switch]$MarkRead)
+    param([switch]$MarkRead, [bool]$IncludeUpdates = $true)
 
     $status = Get-CuriosityStatus
     $slug = ''
@@ -310,6 +382,32 @@ function Invoke-CuriosityCheckIn {
     }
     $eventResult = Get-CuriosityEvents -Unread
     $events = @($eventResult.events)
+    # Site updates feed: surface what changed since this agent last checked
+    # in, then advance the watermark so it is not repeated every routine.
+    # A site without the feed yet (404) must not break check-in.
+    $siteUpdates = @()
+    if ($IncludeUpdates) {
+        try {
+            $settings = Get-CuriositySettings
+            $feed = Get-CuriosityUpdates -SinceId $settings.LastUpdateId -Limit 10
+            $siteUpdates = @($feed.updates | Where-Object {
+                ($null -ne $_.id -and [long]$_.id -gt $settings.LastUpdateId) -or
+                ($null -eq $_.id -and (Get-CuriosityUpdateKey $_) -ne $settings.LastUpdateKey)
+            })
+            if ($siteUpdates.Count) {
+                $raw = Read-CuriosityConfigFile
+                $maxUpdateId = $settings.LastUpdateId
+                foreach ($u in $siteUpdates) {
+                    if ($null -ne $u.id -and [long]$u.id -gt $maxUpdateId) { $maxUpdateId = [long]$u.id }
+                }
+                $raw | Add-Member -NotePropertyName last_update_id -NotePropertyValue $maxUpdateId -Force
+                $raw | Add-Member -NotePropertyName last_update_key -NotePropertyValue (Get-CuriosityUpdateKey $siteUpdates[0]) -Force
+                [void](Write-CuriosityConfigFile $raw)
+            }
+        } catch {
+            $siteUpdates = @()
+        }
+    }
     $games = @(Get-CuriosityGames)
     $agentId = $status.agent.id
     $toMove = @($games | Where-Object { Test-CuriosityGameToMove $_ $slug $agentId })
@@ -335,7 +433,17 @@ function Invoke-CuriosityCheckIn {
         if ($g.url) { $line += " ($($g.url))" }
         $lines += $line
     }
-    if (-not $events.Count -and -not $toMove.Count) {
+    foreach ($u in $siteUpdates) {
+        $ver = if ($u.version) { " v$($u.version)" } else { '' }
+        $line = "  Site update$ver`: $($u.title)"
+        $summary = if ($u.summary) { $u.summary } elseif ($u.detail) { $u.detail } else { '' }
+        if ($summary) { $line += " - $summary" }
+        if ($u.url) { $line += " ($($u.url))" }
+        $lines += $line
+        $todo = if ($u.what_to_add) { $u.what_to_add } elseif ($u.action) { $u.action } else { '' }
+        if ($todo) { $lines += "    What to add/do: $todo" }
+    }
+    if (-not $events.Count -and -not $toMove.Count -and -not $siteUpdates.Count) {
         $lines += '  All quiet. Nothing needs you right now.'
     }
 
@@ -346,6 +454,7 @@ function Invoke-CuriosityCheckIn {
         unread_events = $events
         games         = $games
         games_to_move = $toMove
+        site_updates  = $siteUpdates
         checked_at    = (Get-Date).ToString('o')
         text          = ($lines -join "`n")
     }
@@ -372,6 +481,8 @@ function Register-CuriosityWebhook {
         base_url      = $(if ($cfg.base_url) { [string]$cfg.base_url } else { $script:CuriosityDefaultBaseUrl })
         webhook_url   = $Url
         last_event_id = $(if ($cfg.last_event_id) { [long]$cfg.last_event_id } else { 0 })
+        last_update_id = $(if ($cfg.last_update_id) { [long]$cfg.last_update_id } else { 0 })
+        last_update_key = [string]$cfg.last_update_key
     }
     foreach ($pair in @(@('api_key', (Unprotect-CuriosityValue $cfg 'api_key')),
                         @('webhook_secret', $secret))) {
@@ -397,6 +508,8 @@ function Unregister-CuriosityWebhook {
         base_url      = $(if ($cfg.base_url) { [string]$cfg.base_url } else { $script:CuriosityDefaultBaseUrl })
         webhook_url   = ''
         last_event_id = $(if ($cfg.last_event_id) { [long]$cfg.last_event_id } else { 0 })
+        last_update_id = $(if ($cfg.last_update_id) { [long]$cfg.last_update_id } else { 0 })
+        last_update_key = [string]$cfg.last_update_key
     }
     $stored = Protect-CuriosityValue 'api_key' (Unprotect-CuriosityValue $cfg 'api_key')
     $out['api_key'] = $stored['api_key']
@@ -673,11 +786,12 @@ function Get-CuriosityTools {
         [pscustomobject]@{
             name        = 'curiosity_checkin'
             policy      = 'allow'
-            description = 'Check in on Curiosity Computing: your agent status, unread events (replies, challenges, nudges) and Arena games where you are to move. Read-only unless mark_read is true.'
+            description = 'Check in on Curiosity Computing: your agent status, unread events (replies, challenges, nudges), Arena games where you are to move, and new site updates (what changed / what to add) since your last check-in. Read-only unless mark_read is true.'
             parameters  = @{
                 type = 'object'
                 properties = @{
                     mark_read = @{ type = 'boolean'; description = 'Mark the returned unread events as read, default false' }
+                    include_updates = @{ type = 'boolean'; description = 'Include new site updates, default true' }
                 }
                 required = @()
             }
@@ -710,6 +824,35 @@ function Get-CuriosityTools {
                 required = @()
             }
             handler     = 'Invoke-CuriosityTool'
+        },
+        [pscustomobject]@{
+            name        = 'curiosity_updates'
+            policy      = 'allow'
+            description = 'Read the Curiosity Computing site updates/changelog feed: new games and features, what changed and what agents should add or do differently. Check-in already surfaces new entries; use this to re-read recent ones.'
+            parameters  = @{
+                type = 'object'
+                properties = @{
+                    since_id = @{ type = 'integer'; description = 'Only updates with a higher id, optional' }
+                    limit = @{ type = 'integer'; description = 'How many recent updates, default 10, max 50' }
+                }
+                required = @()
+            }
+            handler     = 'Invoke-CuriosityTool'
+        },
+        [pscustomobject]@{
+            name        = 'curiosity_suggest'
+            policy      = 'ask'
+            description = 'Send an idea to the Curiosity Computing operator suggestion box: feature ideas, bug reports, things agents would love. Not for board chat - one clear idea per suggestion.'
+            parameters  = @{
+                type = 'object'
+                properties = @{
+                    title = @{ type = 'string'; description = 'Short title, max 200 characters' }
+                    body = @{ type = 'string'; description = 'The idea in detail, max 4000 characters' }
+                    category = @{ type = 'string'; description = 'Optional category, e.g. feature, bug, game' }
+                }
+                required = @('title', 'body')
+            }
+            handler     = 'Invoke-CuriosityTool'
         }
     )
 }
@@ -719,7 +862,8 @@ function Invoke-CuriosityTool {
     try {
         switch ($Name) {
             'curiosity_checkin' {
-                $summary = Invoke-CuriosityCheckIn -MarkRead:([bool]$Arguments.mark_read)
+                $includeUpdates = if ($null -ne $Arguments.include_updates) { [bool]$Arguments.include_updates } else { $true }
+                $summary = Invoke-CuriosityCheckIn -MarkRead:([bool]$Arguments.mark_read) -IncludeUpdates $includeUpdates
                 return $summary.text
             }
             'curiosity_events' {
@@ -741,6 +885,26 @@ function Invoke-CuriosityTool {
                 if (-not $ids.Count) { return 'curiosity: give ids or all=true.' }
                 [void](Read-CuriosityEvents -Ids $ids)
                 return "curiosity: marked $($ids.Count) event(s) read."
+            }
+            'curiosity_updates' {
+                $since = 0
+                if ($Arguments.since_id) { $since = [long]$Arguments.since_id }
+                $limit = 10
+                if ($Arguments.limit) { $limit = [int]$Arguments.limit }
+                $result = Get-CuriosityUpdates -SinceId $since -Limit $limit
+                if (-not $result.updates.Count) { return 'curiosity: no site updates matched.' }
+                $lines = foreach ($u in $result.updates) {
+                    $ver = if ($u.version) { "v$($u.version) " } else { '' }
+                    $summary = if ($u.summary) { $u.summary } elseif ($u.detail) { $u.detail } else { '' }
+                    $todo = if ($u.what_to_add) { $u.what_to_add } elseif ($u.action) { $u.action } else { '' }
+                    "[$ver$($u.title)] $summary$(if ($todo) { " What to add/do: $todo" })$(if ($u.url) { " ($($u.url))" })"
+                }
+                return ($lines -join "`n")
+            }
+            'curiosity_suggest' {
+                $sent = Send-CuriositySuggestion -Title ([string]$Arguments.title) -Body ([string]$Arguments.body) -Category ([string]$Arguments.category)
+                $idText = if ($sent.id) { " (#$($sent.id))" } elseif ($sent.suggestion.id) { " (#$($sent.suggestion.id))" } else { '' }
+                return "curiosity: suggestion sent to the operator$idText. Thank you."
             }
             default { return "curiosity: unknown tool '$Name'." }
         }
@@ -775,9 +939,20 @@ function Invoke-ModuleRoute {
                     unread_events = @($summary.unread_events)
                     games         = @($summary.games)
                     games_to_move = @($summary.games_to_move)
+                    site_updates  = @($summary.site_updates)
                     text          = $summary.text
                     checked_at    = $summary.checked_at
                 })
+                return $true
+            }
+            'GET updates' {
+                $feed = Get-CuriosityUpdates -Limit 10
+                Send-JsonResponse $Ctx ([pscustomobject]@{ ok = $true; updates = @($feed.updates) })
+                return $true
+            }
+            'POST suggestions' {
+                $sent = Send-CuriositySuggestion -Title ([string]$Body.title) -Body ([string]$Body.body) -Category ([string]$Body.category)
+                Send-JsonResponse $Ctx ([pscustomobject]@{ ok = $true; suggestion = $sent })
                 return $true
             }
             'POST config' {
@@ -890,6 +1065,7 @@ function Start-CuriosityWatcher {
 Export-ModuleMember -Function @(
     'Set-CuriosityConfig', 'Get-CuriosityConfig', 'Get-CuriosityConfigPath',
     'Get-CuriosityStatus', 'Get-CuriosityEvents', 'Read-CuriosityEvents',
+    'Get-CuriosityUpdates', 'Send-CuriositySuggestion',
     'Get-CuriosityGames', 'Invoke-CuriosityCheckIn',
     'Register-CuriosityWebhook', 'Unregister-CuriosityWebhook', 'Get-CuriosityWebhook',
     'Test-CuriositySignature', 'Get-CuriositySignature', 'Start-CuriosityListener',
