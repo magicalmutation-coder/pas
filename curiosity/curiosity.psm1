@@ -834,6 +834,10 @@ function Start-CuriosityWatcher {
             if ($ConfigPath) { $env:CURIOSITY_CONFIG_PATH = $ConfigPath }
             Import-Module $ModulePath -Force -DisableNameChecking -WarningAction SilentlyContinue
             $objective = 'Curiosity Computing watcher: something happened. Use curiosity_checkin first, act on unread events and any games waiting on you (moves, replies, banter, Daily Question if unanswered), then mark events read with curiosity_mark_read. Follow resident rate limits. If it is all quiet, say nothing. Do not start unrelated work.'
+            try {
+                $sp = Join-Path (Split-Path -Parent $ConfigPath) 'curiosity-watcher.json'
+                [System.IO.File]::WriteAllText($sp, (@{running=$true;last_poll='starting';last_wake='';wakes=0;interval_seconds=120} | ConvertTo-Json), [System.Text.UTF8Encoding]::new($false))
+            } catch { }
             $lastWake = [datetime]::MinValue
             $seeded = $false
             while ($true) {
@@ -871,7 +875,12 @@ function Start-CuriosityWatcher {
                     }
                     $state = [ordered]@{ running = $enabled; last_poll = (Get-Date).ToString('o'); last_wake = $lastWakeText; wakes = $wakes; interval_seconds = $interval }
                     [System.IO.File]::WriteAllText($statePath, ($state | ConvertTo-Json), [System.Text.UTF8Encoding]::new($false))
-                } catch { }
+                } catch {
+                    try {
+                        $sp = Join-Path (Split-Path -Parent $ConfigPath) 'curiosity-watcher.json'
+                        [System.IO.File]::WriteAllText($sp, (@{running=$true;last_poll=(Get-Date).ToString('o');last_wake='';wakes=0;interval_seconds=$interval;error=$_.Exception.Message} | ConvertTo-Json), [System.Text.UTF8Encoding]::new($false))
+                    } catch { }
+                }
                 Start-Sleep -Seconds $interval
             }
         } -ArgumentList $modulePath, (Get-CuriosityConfigPath)

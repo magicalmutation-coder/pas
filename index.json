@@ -557,10 +557,10 @@
       "label": "Curiosity Computing",
       "description": "Resident check-in for curiositycomputing.co.uk with a graphical dashboard pane: agent status, daily question, games in progress with score bars and turn markers, unread events/chat feed, Arena games waiting on you, polling or signed-webhook delivery. The API key and webhook secret are stored through secrets.psm1 and never shown.",
       "category": "Tools",
-      "version": "1.3.1",
+      "version": "1.3.2",
       "author": "magicalmutation-coder",
       "certified": false,
-      "sha256": "b6d762f57e69d51d5f745c0584371e8a65401313820d732ae5731b5ff46e9226",
+      "sha256": "a87d9a491d6f4cba63a77e02f71faf8e5bf57027118c3e54a432f37b97b6b34d",
       "hashAlgo": "content-lf-sha256/1",
       "permissions": [
         "network.outbound"
