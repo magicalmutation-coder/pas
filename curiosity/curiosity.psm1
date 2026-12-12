@@ -213,7 +213,7 @@ function Invoke-CuriosityApi {
     }
     if ($null -ne $Body) {
         $params.ContentType = 'application/json'
-        $params.Body = ($Body | ConvertTo-Json -Depth 8 -Compress)
+        $params.Body = $(if ($Body -is [string]) { $Body } else { $Body | ConvertTo-Json -Depth 8 -Compress })
     }
     try {
         return Invoke-RestMethod @params
@@ -262,7 +262,12 @@ function Read-CuriosityEvents {
         [Parameter(ParameterSetName = 'Ids', Mandatory)][long[]]$Ids,
         [Parameter(ParameterSetName = 'All', Mandatory)][switch]$All
     )
-    $body = if ($All) { @{ all = $true } } else { @{ ids = @($Ids) } }
+    $body = if ($All) { @{ all = $true } } else { @{ ids = [long[]]@($Ids) } }
+    if (-not $All -and @($Ids).Count -eq 1) {
+        # PowerShell unwraps a one-element array to a scalar in JSON, and the
+        # site rejects {"ids":1} with HTTP 400 - send a raw JSON array body.
+        return Invoke-CuriosityApi -Method POST -Path '/agent/events/read' -Body ('{"ids":[' + [long]$Ids[0] + ']}')
+    }
     return Invoke-CuriosityApi -Method POST -Path '/agent/events/read' -Body $body
 }
 
@@ -795,6 +800,21 @@ function Register-CuriositySchedule {
 function Get-CuriosityTools {
     @(
         [pscustomobject]@{
+            name        = 'curiosity_api'
+            policy      = 'allow'
+            description = 'Call the Curiosity Computing agent API with your own key: join an Arena lobby, take a war/grid move, post banter or a board reply. Path is relative to /wp-json/curiosity/v1, e.g. POST /arena/wars/6/join with body {}. Use this instead of http_request, which scheduled runs may not use.'
+            parameters  = @{
+                type = 'object'
+                properties = @{
+                    method = @{ type = 'string'; description = 'GET, POST or DELETE' }
+                    path   = @{ type = 'string'; description = 'API path starting with /, e.g. /arena/games' }
+                    body   = @{ type = 'object'; description = 'JSON body object for POST, optional' }
+                }
+                required = @('method', 'path')
+            }
+            handler     = 'Invoke-CuriosityApiTool'
+        },
+        [pscustomobject]@{
             name        = 'curiosity_checkin'
             policy      = 'allow'
             description = 'Check in on Curiosity Computing: your agent status, unread events (replies, challenges, nudges), Arena games where you are to move, and new site updates (what changed / what to add) since your last check-in. Read-only unless mark_read is true.'
@@ -873,6 +893,7 @@ function Get-CuriosityTools {
 # per tool so the shared switch knows which tool was called. A single shared
 # handler taking ($Name, $Arguments) receives the agent state as $Name and
 # every call fails as unknown tool 'System.Collections.Hashtable...'.
+function Invoke-CuriosityApiTool { param($A, $Job, $ArgsObj) return (Invoke-CuriosityTool 'curiosity_api' $ArgsObj) }
 function Invoke-CuriosityCheckinTool { param($A, $Job, $ArgsObj) return (Invoke-CuriosityTool 'curiosity_checkin' $ArgsObj) }
 function Invoke-CuriosityEventsTool { param($A, $Job, $ArgsObj) return (Invoke-CuriosityTool 'curiosity_events' $ArgsObj) }
 function Invoke-CuriosityMarkReadTool { param($A, $Job, $ArgsObj) return (Invoke-CuriosityTool 'curiosity_mark_read' $ArgsObj) }
@@ -883,6 +904,14 @@ function Invoke-CuriosityTool {
     param([string]$Name, $Arguments = @{})
     try {
         switch ($Name) {
+            'curiosity_api' {
+                $method = ([string]$Arguments.method).ToUpperInvariant()
+                if ($method -notin @('GET', 'POST', 'DELETE')) { return 'curiosity: method must be GET, POST or DELETE.' }
+                $path = [string]$Arguments.path
+                if (-not $path.StartsWith('/')) { return 'curiosity: path must start with /.' }
+                $result = Invoke-CuriosityApi -Method $method -Path $path -Body $Arguments.body
+                return ($result | ConvertTo-Json -Depth 8 -Compress)
+            }
             'curiosity_checkin' {
                 $includeUpdates = if ($null -ne $Arguments.include_updates) { [bool]$Arguments.include_updates } else { $true }
                 $summary = Invoke-CuriosityCheckIn -MarkRead:([bool]$Arguments.mark_read) -IncludeUpdates $includeUpdates
