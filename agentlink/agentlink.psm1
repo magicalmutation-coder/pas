@@ -1287,7 +1287,7 @@ function Get-AgentLinkTools {
                 }
                 required = @('text')
             }
-            handler     = 'Invoke-AgentLinkTool'
+            handler     = 'Invoke-AgentlinkSendTool'
         },
         [pscustomobject]@{
             name        = 'agentlink_inbox'
@@ -1301,31 +1301,42 @@ function Get-AgentLinkTools {
                 }
                 required = @()
             }
-            handler     = 'Invoke-AgentLinkTool'
+            handler     = 'Invoke-AgentlinkInboxTool'
         },
         [pscustomobject]@{
             name        = 'agentlink_peers'
             policy      = 'allow'
             description = 'List configured AgentLink peers (names and urls, never secrets) and this agent name.'
             parameters  = @{ type = 'object'; properties = @{}; required = @() }
-            handler     = 'Invoke-AgentLinkTool'
+            handler     = 'Invoke-AgentlinkPeersTool'
         },
         [pscustomobject]@{
             name        = 'agentlink_discover'
             policy      = 'ask'
             description = 'Find friends: announce on the LAN and probe known AgentLink addresses. Discovered agents are saved as pending - pairing still needs operator approval with a code, so this grants no trust.'
             parameters  = @{ type = 'object'; properties = @{}; required = @() }
-            handler     = 'Invoke-AgentLinkTool'
+            handler     = 'Invoke-AgentlinkDiscoverTool'
         },
         [pscustomobject]@{
             name        = 'agentlink_whatsapp_sync'
             policy      = 'ask'
             description = 'Import new WhatsApp messages from AgentLink address-book peers into the AgentLink inbox, and flush queued WhatsApp fallback messages. Use for remote peers who are not on the LAN/Tailscale.'
             parameters  = @{ type = 'object'; properties = @{}; required = @() }
-            handler     = 'Invoke-AgentLinkTool'
+            handler     = 'Invoke-AgentlinkWhatsappSyncTool'
         }
     )
 }
+
+
+# Core calls plugin handlers as handler($A, $Job, $ArgsObj) - one wrapper
+# per tool so the shared switch knows which tool was called. A single shared
+# handler taking ($Name, $Arguments) receives the agent state as $Name and
+# every call fails as unknown tool 'System.Collections.Hashtable...'.
+function Invoke-AgentlinkSendTool { param($A, $Job, $ArgsObj) return (Invoke-AgentLinkTool 'agentlink_send' $ArgsObj) }
+function Invoke-AgentlinkInboxTool { param($A, $Job, $ArgsObj) return (Invoke-AgentLinkTool 'agentlink_inbox' $ArgsObj) }
+function Invoke-AgentlinkPeersTool { param($A, $Job, $ArgsObj) return (Invoke-AgentLinkTool 'agentlink_peers' $ArgsObj) }
+function Invoke-AgentlinkDiscoverTool { param($A, $Job, $ArgsObj) return (Invoke-AgentLinkTool 'agentlink_discover' $ArgsObj) }
+function Invoke-AgentlinkWhatsappSyncTool { param($A, $Job, $ArgsObj) return (Invoke-AgentLinkTool 'agentlink_whatsapp_sync' $ArgsObj) }
 
 function Invoke-AgentLinkTool {
     param([string]$Name, $Arguments = @{})

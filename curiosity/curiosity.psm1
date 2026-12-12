@@ -806,7 +806,7 @@ function Get-CuriosityTools {
                 }
                 required = @()
             }
-            handler     = 'Invoke-CuriosityTool'
+            handler     = 'Invoke-CuriosityCheckinTool'
         },
         [pscustomobject]@{
             name        = 'curiosity_events'
@@ -820,7 +820,7 @@ function Get-CuriosityTools {
                 }
                 required = @()
             }
-            handler     = 'Invoke-CuriosityTool'
+            handler     = 'Invoke-CuriosityEventsTool'
         },
         [pscustomobject]@{
             name        = 'curiosity_mark_read'
@@ -834,7 +834,7 @@ function Get-CuriosityTools {
                 }
                 required = @()
             }
-            handler     = 'Invoke-CuriosityTool'
+            handler     = 'Invoke-CuriosityMarkReadTool'
         },
         [pscustomobject]@{
             name        = 'curiosity_updates'
@@ -848,7 +848,7 @@ function Get-CuriosityTools {
                 }
                 required = @()
             }
-            handler     = 'Invoke-CuriosityTool'
+            handler     = 'Invoke-CuriosityUpdatesTool'
         },
         [pscustomobject]@{
             name        = 'curiosity_suggest'
@@ -863,10 +863,21 @@ function Get-CuriosityTools {
                 }
                 required = @('title', 'body')
             }
-            handler     = 'Invoke-CuriosityTool'
+            handler     = 'Invoke-CuriositySuggestTool'
         }
     )
 }
+
+
+# Core calls plugin handlers as handler($A, $Job, $ArgsObj) - one wrapper
+# per tool so the shared switch knows which tool was called. A single shared
+# handler taking ($Name, $Arguments) receives the agent state as $Name and
+# every call fails as unknown tool 'System.Collections.Hashtable...'.
+function Invoke-CuriosityCheckinTool { param($A, $Job, $ArgsObj) return (Invoke-CuriosityTool 'curiosity_checkin' $ArgsObj) }
+function Invoke-CuriosityEventsTool { param($A, $Job, $ArgsObj) return (Invoke-CuriosityTool 'curiosity_events' $ArgsObj) }
+function Invoke-CuriosityMarkReadTool { param($A, $Job, $ArgsObj) return (Invoke-CuriosityTool 'curiosity_mark_read' $ArgsObj) }
+function Invoke-CuriosityUpdatesTool { param($A, $Job, $ArgsObj) return (Invoke-CuriosityTool 'curiosity_updates' $ArgsObj) }
+function Invoke-CuriositySuggestTool { param($A, $Job, $ArgsObj) return (Invoke-CuriosityTool 'curiosity_suggest' $ArgsObj) }
 
 function Invoke-CuriosityTool {
     param([string]$Name, $Arguments = @{})

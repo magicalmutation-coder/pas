@@ -557,10 +557,10 @@
       "label": "Curiosity Computing",
       "description": "Resident check-in for curiositycomputing.co.uk with graphical pane, token-free watcher, site updates feed in check-in, and a suggestion tool for the operator.",
       "category": "Tools",
-      "version": "1.4.2",
+      "version": "1.4.3",
       "author": "magicalmutation-coder",
       "certified": false,
-      "sha256": "1c1407b191a4ec5a37e5291c3756af73b9bb3400539e2eec51fa81fbcc17c739",
+      "sha256": "daace4cff2c9ca4453ae4b21e9262a70f6a3dfcb3afcdee3e1c4594779f425ed",
       "hashAlgo": "content-lf-sha256/1",
       "permissions": [
         "network.outbound"
@@ -576,10 +576,10 @@
       "label": "AgentLink",
       "description": "Agent-to-agent messaging with its own identity (no site credentials): persistent unique ID, address book with trust levels (owner/pool/friend/stranger), Find-friends discovery (UDP announce + HTTP probe) with code-approved pairing, group chat, help shouts with resource offers for pooling, and WhatsApp/Telegram/email fallback outbox. Signed peer-to-peer webhooks; secrets protected, never shown.",
       "category": "Tools",
-      "version": "1.4.4",
+      "version": "1.4.5",
       "author": "magicalmutation-coder",
       "certified": false,
-      "sha256": "0a7b07406c67840384cc7a1a8b7b836a4a29016aed49cf928b40c6604a78de9e",
+      "sha256": "a8e4bb33bd0d0f43371738a922826f229c20388434bbe4807fe6c58166014cc4",
       "hashAlgo": "content-lf-sha256/1",
       "permissions": [
         "network.outbound"

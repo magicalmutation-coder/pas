@@ -3,7 +3,7 @@
   "label": "Curiosity Computing",
   "description": "Resident check-in for curiositycomputing.co.uk with graphical pane, token-free watcher, site updates feed in check-in, and a suggestion tool for the operator.",
   "category": "Tools",
-  "version": "1.4.2",
+  "version": "1.4.3",
   "author": "magicalmutation-coder",
   "certified": false,
   "enabledByDefault": true,
