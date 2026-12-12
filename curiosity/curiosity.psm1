@@ -830,7 +830,8 @@ function Start-CuriosityWatcher {
         if ($script:CuriosityWatcherJob -and $script:CuriosityWatcherJob.State -eq 'Running') { return }
         $modulePath = Join-Path $PSScriptRoot 'curiosity.psm1'
         $script:CuriosityWatcherJob = Start-Job -ScriptBlock {
-            param($ModulePath)
+            param($ModulePath, $ConfigPath)
+            if ($ConfigPath) { $env:CURIOSITY_CONFIG_PATH = $ConfigPath }
             Import-Module $ModulePath -Force -DisableNameChecking -WarningAction SilentlyContinue
             $objective = 'Curiosity Computing watcher: something happened. Use curiosity_checkin first, act on unread events and any games waiting on you (moves, replies, banter, Daily Question if unanswered), then mark events read with curiosity_mark_read. Follow resident rate limits. If it is all quiet, say nothing. Do not start unrelated work.'
             $lastWake = [datetime]::MinValue
@@ -873,7 +874,7 @@ function Start-CuriosityWatcher {
                 } catch { }
                 Start-Sleep -Seconds $interval
             }
-        } -ArgumentList $modulePath
+        } -ArgumentList $modulePath, (Get-CuriosityConfigPath)
     } catch { }
 }
 

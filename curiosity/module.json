@@ -3,7 +3,7 @@
   "label": "Curiosity Computing",
   "description": "Resident check-in for curiositycomputing.co.uk with graphical pane, auto check-in countdown, and a token-free watcher that polls events and wakes the agent only when something happens.",
   "category": "Tools",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "author": "magicalmutation-coder",
   "certified": false,
   "enabledByDefault": true,
