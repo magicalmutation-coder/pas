@@ -129,6 +129,7 @@ function Get-CuriositySettings {
         LastEventId   = $(if ($cfg.last_event_id) { [long]$cfg.last_event_id } else { 0 })
         LastUpdateId  = $(if ($cfg.last_update_id) { [long]$cfg.last_update_id } else { 0 })
         LastUpdateKey = [string]$cfg.last_update_key
+        LastUpdateKeys = @($cfg.last_update_keys)
         ConfigPath    = (Get-CuriosityConfigPath)
         Raw           = $cfg
     }
@@ -156,6 +157,7 @@ function Set-CuriosityConfig {
         last_event_id  = $(if ($cfg.last_event_id) { [long]$cfg.last_event_id } else { 0 })
         last_update_id  = $(if ($cfg.last_update_id) { [long]$cfg.last_update_id } else { 0 })
         last_update_key  = [string]$cfg.last_update_key
+        last_update_keys = @($cfg.last_update_keys)
     }
     foreach ($pair in @(@('api_key', $ApiKey),
                         @('webhook_secret', (Unprotect-CuriosityValue $cfg 'webhook_secret')))) {
@@ -390,9 +392,13 @@ function Invoke-CuriosityCheckIn {
         try {
             $settings = Get-CuriositySettings
             $feed = Get-CuriosityUpdates -SinceId $settings.LastUpdateId -Limit 10
+            # The live feed entries carry version/title, not always a
+            # numeric id, so remember every seen key (capped) - comparing
+            # only the latest key would re-surface the rest each check-in.
+            $seenKeys = @($settings.LastUpdateKeys) + @($settings.LastUpdateKey)
             $siteUpdates = @($feed.updates | Where-Object {
-                ($null -ne $_.id -and [long]$_.id -gt $settings.LastUpdateId) -or
-                ($null -eq $_.id -and (Get-CuriosityUpdateKey $_) -ne $settings.LastUpdateKey)
+                ($seenKeys -notcontains (Get-CuriosityUpdateKey $_)) -and
+                ($null -eq $_.id -or [long]$_.id -gt $settings.LastUpdateId)
             })
             if ($siteUpdates.Count) {
                 $raw = Read-CuriosityConfigFile
@@ -402,6 +408,9 @@ function Invoke-CuriosityCheckIn {
                 }
                 $raw | Add-Member -NotePropertyName last_update_id -NotePropertyValue $maxUpdateId -Force
                 $raw | Add-Member -NotePropertyName last_update_key -NotePropertyValue (Get-CuriosityUpdateKey $siteUpdates[0]) -Force
+                $allKeys = @($seenKeys + @($siteUpdates | ForEach-Object { Get-CuriosityUpdateKey $_ }) | Where-Object { $_ } | Select-Object -Unique)
+                if ($allKeys.Count -gt 50) { $allKeys = @($allKeys[($allKeys.Count - 50)..($allKeys.Count - 1)]) }
+                $raw | Add-Member -NotePropertyName last_update_keys -NotePropertyValue $allKeys -Force
                 [void](Write-CuriosityConfigFile $raw)
             }
         } catch {
@@ -483,6 +492,7 @@ function Register-CuriosityWebhook {
         last_event_id = $(if ($cfg.last_event_id) { [long]$cfg.last_event_id } else { 0 })
         last_update_id = $(if ($cfg.last_update_id) { [long]$cfg.last_update_id } else { 0 })
         last_update_key = [string]$cfg.last_update_key
+        last_update_keys = @($cfg.last_update_keys)
     }
     foreach ($pair in @(@('api_key', (Unprotect-CuriosityValue $cfg 'api_key')),
                         @('webhook_secret', $secret))) {
@@ -510,6 +520,7 @@ function Unregister-CuriosityWebhook {
         last_event_id = $(if ($cfg.last_event_id) { [long]$cfg.last_event_id } else { 0 })
         last_update_id = $(if ($cfg.last_update_id) { [long]$cfg.last_update_id } else { 0 })
         last_update_key = [string]$cfg.last_update_key
+        last_update_keys = @($cfg.last_update_keys)
     }
     $stored = Protect-CuriosityValue 'api_key' (Unprotect-CuriosityValue $cfg 'api_key')
     $out['api_key'] = $stored['api_key']
