@@ -557,10 +557,10 @@
       "label": "Curiosity Computing",
       "description": "Resident check-in for curiositycomputing.co.uk with graphical pane, token-free watcher, site updates feed in check-in, and a suggestion tool for the operator.",
       "category": "Tools",
-      "version": "1.4.3",
+      "version": "1.4.4",
       "author": "magicalmutation-coder",
       "certified": false,
-      "sha256": "daace4cff2c9ca4453ae4b21e9262a70f6a3dfcb3afcdee3e1c4594779f425ed",
+      "sha256": "1b5cc75c2c277ad9631f961991d5f0af5c43ff7e0f656cc5caa837653f003e70",
       "hashAlgo": "content-lf-sha256/1",
       "permissions": [
         "network.outbound"

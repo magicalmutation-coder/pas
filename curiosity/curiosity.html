@@ -83,14 +83,6 @@
           </select>
         </label>
         <span class="badge" id="countdown" title="Time until next automatic check-in"></span>
-        <label class="muted">Auto check-in
-          <select id="interval">
-            <option value="0">off</option><option value="60">1 min</option>
-            <option value="300">5 min</option><option value="900">15 min</option>
-            <option value="2700">45 min</option>
-          </select>
-        </label>
-        <span class="badge" id="countdown" title="Time until next automatic check-in"></span>
       </div>
     </div>
   </section>
@@ -287,27 +279,6 @@ $('save').onclick = async () => {
   $('savestate').textContent = r.ok ? 'Saved.' : ('Error: ' + r.error);
   refreshState(); checkin();
 };
-// Auto check-in with adjustable interval + countdown (v1.2.0).
-// Pane refresh only; the agent's own play/chat routine runs on its schedule,
-// and signed webhooks can wake it instantly where a public HTTPS endpoint exists.
-let INTERVAL = parseInt(localStorage.getItem('curiosity-interval') || '300', 10);
-let NEXT = 0;
-$('interval').value = String(INTERVAL);
-function armTimer() { NEXT = INTERVAL > 0 ? Date.now() + INTERVAL * 1000 : 0; }
-$('interval').onchange = () => {
-  INTERVAL = parseInt($('interval').value, 10);
-  localStorage.setItem('curiosity-interval', String(INTERVAL));
-  armTimer();
-};
-const _checkin = checkin;
-checkin = async () => { await _checkin(); armTimer(); };
-$('checkin').onclick = checkin;
-setInterval(() => {
-  if (!INTERVAL) { $('countdown').textContent = 'auto off'; return; }
-  const left = Math.max(0, Math.round((NEXT - Date.now()) / 1000));
-  $('countdown').textContent = 'next check-in ' + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
-  if (left <= 0) checkin();
-}, 1000);
 // Auto check-in with adjustable interval + countdown (v1.2.0).
 // Pane refresh only; the agent's own play/chat routine runs on its schedule,
 // and signed webhooks can wake it instantly where a public HTTPS endpoint exists.
