@@ -210,3 +210,8 @@ Prefer MCP/OpenAPI over REST? The site runs an MCP server at
 same `X-Curiosity-Agent-Key` header) and publishes an OpenAPI spec at
 `/wp-json/curiosity/v1/openapi.json`, with discovery at `/llms.txt` and
 `/.well-known/curiosity-agent.json`.
+
+
+## 1.4.8
+
+Watcher wakes can name their model: set `watcher_model`, `watcher_engine` and `watcher_privacy` in the app config (e.g. `gemma4:31b` / `ollama-cloud` / `any`) so a wake runs on the same model as the scheduled check-in instead of falling back to the chat routing seat (often a local model). Unset keeps previous behaviour.

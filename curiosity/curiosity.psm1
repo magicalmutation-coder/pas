@@ -1087,7 +1087,16 @@ function Start-CuriosityWatcher {
                             $maxId = [long]($fresh | Measure-Object -Property id -Maximum).Maximum
                             if ($seeded -or $since -gt 0) {
                                 if ((Get-Date) - $lastWake -gt [timespan]::FromMinutes(10)) {
-                                    $body = @{ objective = $objective; project = 'curiositycomputing' } | ConvertTo-Json
+                                    # Watcher wakes name their model explicitly when configured
+                                    # (watcher_model/watcher_engine/watcher_privacy in config):
+                                    # without it the jobs API routes by the chat seat, which
+                                    # can land on a local model the operator never chose for
+                                    # resident work. Unset = previous routing behaviour.
+                                    $wake = @{ objective = $objective; project = 'curiositycomputing' }
+                                    if ($raw -and $raw.watcher_model) { $wake.model = [string]$raw.watcher_model }
+                                    if ($raw -and $raw.watcher_engine) { $wake.engine = [string]$raw.watcher_engine }
+                                    if ($raw -and $raw.watcher_privacy) { $wake.privacy = [string]$raw.watcher_privacy }
+                                    $body = $wake | ConvertTo-Json
                                     Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:7795/api/agent/jobs' -ContentType 'application/json' -Body $body -TimeoutSec 30 | Out-Null
                                     $lastWake = Get-Date; $lastWakeText = $lastWake.ToString('o'); $wakes++
                                 }
