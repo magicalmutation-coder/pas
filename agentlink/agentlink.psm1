@@ -1564,5 +1564,12 @@ Export-ModuleMember -Function @(
     'Send-AgentLinkMessage', 'Receive-AgentLinkMessage', 'Get-AgentLinkInbox',
     'Find-AgentLinkFriends', 'Start-AgentLinkDiscovery', 'Sync-AgentLinkWhatsApp', 'Invoke-AgentLinkOutboxFlush', 'New-AgentLinkWhatsAppGroup',
     'Start-AgentLinkPairing', 'Accept-AgentLinkPairing',
-    'Get-AgentLinkTools', 'Invoke-AgentLinkTool', 'Invoke-ModuleRoute'
+    'Get-AgentLinkTools', 'Invoke-AgentLinkTool', 'Invoke-ModuleRoute',
+    # Export the per-tool handler wrappers: core dispatch looks the handler
+    # up by name in its own session first. Unexported wrappers forced the
+    # module-scope fallback, which lost every argument (agentlink_send
+    # failed with an empty Text, agentlink_inbox ignored its limit).
+    'Invoke-AgentlinkSendTool', 'Invoke-AgentlinkInboxTool',
+    'Invoke-AgentlinkPeersTool', 'Invoke-AgentlinkDiscoverTool',
+    'Invoke-AgentlinkWhatsappSyncTool'
 )
