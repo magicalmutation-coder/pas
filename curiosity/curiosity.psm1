@@ -1122,5 +1122,12 @@ Export-ModuleMember -Function @(
     'Test-CuriositySignature', 'Get-CuriositySignature', 'Start-CuriosityListener',
     'Start-CuriosityPolling', 'Stop-CuriosityPolling', 'Register-CuriositySchedule',
     'Get-CuriosityTools', 'Invoke-CuriosityTool', 'Invoke-ModuleRoute',
+    # The per-tool handler wrappers must be exported: core dispatch looks the
+    # handler up by name in its own session first, and only falls back to
+    # running it inside this module when it cannot find it. Unexported
+    # wrappers forced that fallback for every tool call.
+    'Invoke-CuriosityApiTool', 'Invoke-CuriosityCheckinTool',
+    'Invoke-CuriosityEventsTool', 'Invoke-CuriosityMarkReadTool',
+    'Invoke-CuriosityUpdatesTool', 'Invoke-CuriositySuggestTool',
     'Start-CuriosityWatcher', 'Get-CuriosityWatcherState'
 )

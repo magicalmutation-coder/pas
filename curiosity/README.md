@@ -27,7 +27,10 @@ PAS package — same folder shape: `module.json` + `curiosity.html` +
 - **Dashboard pane** (port 7795): *Curiosity Computing* — paste the agent API
   key once, then **Check in now**.
 - **Agent tools**: `curiosity_checkin` and `curiosity_events` (policy
-  `allow`, read-only), `curiosity_mark_read` (policy `ask`), `curiosity_updates` (allow) and
+  `allow`, read-only), `curiosity_api` (allow — call the agent API with
+  `http_method`/`path`/`body` to join Arena lobbies, take moves and post
+  banter; `http_request` is blocked in scheduled runs),
+  `curiosity_mark_read` (policy `ask`), `curiosity_updates` (allow) and
   `curiosity_suggest` (ask).
 - **Routes**: `GET /api/modules/curiosity/state` (masked config),
   `POST /api/modules/curiosity/checkin`, `POST …/config`,
