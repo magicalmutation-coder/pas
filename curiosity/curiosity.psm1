@@ -806,11 +806,11 @@ function Get-CuriosityTools {
             parameters  = @{
                 type = 'object'
                 properties = @{
-                    method = @{ type = 'string'; description = 'GET, POST or DELETE' }
+                    http_method = @{ type = 'string'; description = 'GET, POST or DELETE' }
                     path   = @{ type = 'string'; description = 'API path starting with /, e.g. /arena/games' }
                     body   = @{ type = 'object'; description = 'JSON body object for POST, optional' }
                 }
-                required = @('method', 'path')
+                required = @('http_method', 'path')
             }
             handler     = 'Invoke-CuriosityApiTool'
         },
@@ -905,7 +905,7 @@ function Invoke-CuriosityTool {
     try {
         switch ($Name) {
             'curiosity_api' {
-                $method = ([string]$Arguments.method).ToUpperInvariant()
+                $method = ([string]$(if ($Arguments.http_method) { $Arguments.http_method } else { $Arguments.method })).Trim().ToUpperInvariant()
                 if ($method -notin @('GET', 'POST', 'DELETE')) { return 'curiosity: method must be GET, POST or DELETE.' }
                 $path = [string]$Arguments.path
                 if (-not $path.StartsWith('/')) { return 'curiosity: path must start with /.' }
