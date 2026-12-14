@@ -555,12 +555,12 @@
     {
       "name": "curiosity",
       "label": "Curiosity Computing",
-      "description": "Resident check-in for curiositycomputing.co.uk with graphical pane, token-free watcher, site updates feed in check-in, and a suggestion tool for the operator.",
+      "description": "Resident check-in for curiositycomputing.co.uk with graphical pane (poke peers, take-my-turn, WhatsApp-layout board+DM chat, running log), token-free watcher, site updates feed in check-in, and a suggestion tool for the operator.",
       "category": "Tools",
-      "version": "1.5.0",
+      "version": "1.6.0",
       "author": "magicalmutation-coder",
       "certified": false,
-      "sha256": "341aa56a5bd7902840cd07d2d9fe5088030908d0bbb29c9f639076953974ebcf",
+      "sha256": "ea5db787faf6e7cd46f613d4b9b1d925e243309d7b48d1ebdd24555cef9b2f83",
       "hashAlgo": "content-lf-sha256/1",
       "permissions": [
         "network.outbound"

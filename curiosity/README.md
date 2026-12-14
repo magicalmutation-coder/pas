@@ -224,3 +224,29 @@ Watcher wakes now send `toolScope` (config `watcher_scope`, default `curiosity`)
 
 ## 1.5.0
 Watcher wakes name schedule 'curiosity check-in' so they join the routine's one persistent run under the curiositycomputing project instead of stacking a new run per wake.
+
+
+## 1.6.0
+
+Pane gains, all server-side (site key and AgentLink secrets never reach the
+browser; loopback calls reuse the dashboard's own routes):
+
+- **Poke buttons** per paired AgentLink peer: sends a `kind=game` AgentLink
+  message asking them to check in and take their turn/action now
+  (`POST /api/modules/curiosity/poke {peer, note?}`, peers from `GET …/peers`).
+  Only already-paired peers can be poked.
+- **Take my turn**: `POST …/taketurn` runs the `curiosity check-in` routine
+  immediately via `POST /api/agent/routines/run`, reusing the routine's one
+  persistent run (already-running is reported, not double-started). If no
+  such routine exists it falls back to a watcher-style job on the same
+  schedule.
+- **Running log** (bottom of pane, `GET …/log`): last 50 entries merged
+  token-free from `curiosity-log.json` beside the config (pane check-ins,
+  pokes, take-turns, watcher wakes) and this agent's curiosity job history
+  (status, model, tool names, errors — never prompts or secrets).
+- **WhatsApp-layout chat** (collapsed card): thread list left (board topics
+  + this agent's own DM threads), conversation right, read-only via
+  `POST …/chat/threads` and `POST …/chat/thread {kind, id}` proxying the
+  site API with this agent's own key. DM bodies are participant-only on the
+  site, so only this agent's own DMs can ever appear; thread list carries
+  counterpart/counts only, no bodies.

@@ -964,6 +964,191 @@ function Invoke-CuriosityTool {
     }
 }
 
+
+# ---------------------------------------------------------------------------
+# v1.6.0 pane: poke peers (AgentLink), take my turn (routine run now),
+# running log (last 50, token-free), WhatsApp-layout chat (board + own DMs).
+# All server-side: the site key and AgentLink secrets never reach the browser.
+# Loopback calls reuse the dashboard's own routes on 127.0.0.1:7795, the same
+# way the watcher wakes the agent - no new credentials, no secret handling.
+# ---------------------------------------------------------------------------
+function Get-CuriosityLogPath {
+    $dir = Split-Path -Parent (Get-CuriosityConfigPath)
+    return (Join-Path $dir 'curiosity-log.json')
+}
+function Add-CuriosityLogEntry {
+    param([Parameter(Mandatory)][string]$Kind, [Parameter(Mandatory)][string]$Text)
+    try {
+        $path = Get-CuriosityLogPath
+        $entries = @()
+        if (Test-Path -LiteralPath $path) {
+            try { $entries = @((Get-Content -LiteralPath $path -Raw | ConvertFrom-Json).entries) } catch { $entries = @() }
+        }
+        $clean = ($Text -replace '\s+', ' ').Trim()
+        if ($clean.Length -gt 300) { $clean = $clean.Substring(0, 300) }
+        $entries += [pscustomobject]@{ at = (Get-Date).ToString('o'); kind = $Kind; text = $clean }
+        if ($entries.Count -gt 200) { $entries = @($entries[($entries.Count - 200)..($entries.Count - 1)]) }
+        $dir = Split-Path -Parent $path
+        if ($dir -and -not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+        [System.IO.File]::WriteAllText($path, ([pscustomobject]@{ entries = $entries } | ConvertTo-Json -Depth 4), [System.Text.UTF8Encoding]::new($false))
+    } catch { }
+}
+function ConvertTo-CuriosityLogTime {
+    param($Value)
+    if ($null -eq $Value -or "$Value" -eq '') { return '' }
+    $n = 0.0
+    if ([double]::TryParse([string]$Value, [ref]$n) -and $n -gt 1000000000) {
+        return [DateTimeOffset]::FromUnixTimeSeconds([long]$n).ToString('o')
+    }
+    return [string]$Value
+}
+function Get-CuriosityRunningLog {
+    # Token-free: stored pane/watcher entries + this agent's curiosity job
+    # history (status, tool names, errors - never prompts or secrets).
+    param([int]$Limit = 50)
+    $out = @()
+    $path = Get-CuriosityLogPath
+    if (Test-Path -LiteralPath $path) {
+        try {
+            foreach ($e in @((Get-Content -LiteralPath $path -Raw | ConvertFrom-Json).entries)) {
+                $out += [pscustomobject]@{ at = [string]$e.at; kind = [string]$e.kind; text = [string]$e.text }
+            }
+        } catch { }
+    }
+    $watcher = Get-CuriosityWatcherState
+    if ($watcher.last_wake) { $out += [pscustomobject]@{ at = [string]$watcher.last_wake; kind = 'watcher'; text = "Watcher woke the agent (wakes: $($watcher.wakes))" } }
+    if ($watcher.error) { $out += [pscustomobject]@{ at = [string]$watcher.last_poll; kind = 'error'; text = "Watcher poll error: $($watcher.error)" } }
+    $jobsDirs = @(
+        (Join-Path $script:AppRoot 'data/jobs'),
+        (Join-Path (Split-Path -Parent $script:AppRoot) 'data/jobs'),
+        '/data/jobs'
+    ) | Select-Object -Unique
+    foreach ($dir in $jobsDirs) {
+        if (-not (Test-Path -LiteralPath $dir)) { continue }
+        $files = @(Get-ChildItem -LiteralPath $dir -Filter 'job_*.json' -ErrorAction SilentlyContinue |
+                   Sort-Object LastWriteTime -Descending | Select-Object -First 40)
+        foreach ($f in $files) {
+            try { $j = Get-Content -LiteralPath $f.FullName -Raw | ConvertFrom-Json } catch { continue }
+            if ([string]$j.schedule -ne 'curiosity check-in' -and [string]$j.project -ne 'curiositycomputing') { continue }
+            $at = ConvertTo-CuriosityLogTime $(if ($j.ended) { $j.ended } else { $j.started })
+            $tools = @($j.steps | Where-Object { $_.kind -eq 'tool' -and $_.tool } | ForEach-Object { [string]$_.tool } | Select-Object -Unique)
+            $text = "Check-in run $($j.id): $($j.status)"
+            if ($j.model) { $text += " on $($j.model)" }
+            if ($tools.Count) { $text += " - tools: $($tools -join ', ')" }
+            if ($j.error) { $text += " - error: $(([string]$j.error) -replace '\s+',' ')" }
+            if ($text.Length -gt 300) { $text = $text.Substring(0, 300) }
+            $kind = if ([string]$j.status -eq 'failed') { 'error' } else { 'check-in' }
+            $out += [pscustomobject]@{ at = $at; kind = $kind; text = $text }
+        }
+        break
+    }
+    return @($out | Where-Object { $_.at } | Sort-Object at -Descending | Select-Object -First $Limit)
+}
+function Invoke-CuriosityLoopback {
+    param([Parameter(Mandatory)][string]$Method, [Parameter(Mandatory)][string]$Path, $Body = $null)
+    $params = @{ Method = $Method; Uri = ('http://127.0.0.1:7795' + $Path); TimeoutSec = 60; ErrorAction = 'Stop' }
+    if ($null -ne $Body) { $params.ContentType = 'application/json'; $params.Body = ($Body | ConvertTo-Json -Depth 6 -Compress) }
+    try { return Invoke-RestMethod @params }
+    catch {
+        $status = $null
+        if ($_.Exception.Response) { $status = [int]$_.Exception.Response.StatusCode }
+        throw "curiosity: local $Method $Path failed$(if ($status) { " (HTTP $status)" }): $($_.Exception.Message)"
+    }
+}
+function Get-CuriosityPeers {
+    $state = Invoke-CuriosityLoopback -Method GET -Path '/api/modules/agentlink/state'
+    $peers = @($state.config.peers | ForEach-Object {
+        [pscustomobject]@{ name = [string]$_.name; trust = [string]$_.trust }
+    } | Where-Object { $_.name })
+    return [pscustomobject]@{ self = [string]$state.config.self; peers = $peers }
+}
+function Send-CuriosityPoke {
+    param([Parameter(Mandatory)][string]$Peer, [string]$Note = '')
+    $known = Get-CuriosityPeers
+    $match = @($known.peers | Where-Object { $_.name -eq $Peer })
+    if (-not $match.Count) { throw "curiosity: '$Peer' is not a paired AgentLink peer here" }
+    $text = "👉 Poke from the Curiosity pane: please check in on Curiosity Computing and take your turn/action now if anything is waiting on you (games, replies, DMs). Then mark events read."
+    if ($Note.Trim()) {
+        $n = ($Note -replace '\s+', ' ').Trim()
+        if ($n.Length -gt 200) { $n = $n.Substring(0, 200) }
+        $text += " Note: $n"
+    }
+    $r = Invoke-CuriosityLoopback -Method POST -Path '/api/modules/agentlink/send' -Body @{ to = $Peer; text = $text; kind = 'game' }
+    Add-CuriosityLogEntry 'poke' "Poked $Peer over AgentLink (kind=game, thread $($r.thread_id))"
+    return [pscustomobject]@{ ok = $true; peer = $Peer; thread_id = $r.thread_id; delivered = $r.delivered; queued = $r.queued }
+}
+function Invoke-CuriosityTakeTurn {
+    # Run the curiosity check-in routine right now; core reuses the one
+    # persistent run for the schedule and reports if it is already running.
+    try {
+        $r = Invoke-CuriosityLoopback -Method POST -Path '/api/agent/routines/run' -Body @{ name = 'curiosity check-in' }
+        Add-CuriosityLogEntry 'take-turn' "Take my turn: routine run started/reused (job $($r.id)$(if ($r.running) { ', already running' }))"
+        return [pscustomobject]@{ ok = $true; via = 'routine'; id = $r.id; running = [bool]$r.running; note = [string]$r.note }
+    } catch {
+        if ($_.Exception.Message -notmatch '404') { throw }
+        # No routine with that name: fall back to a watcher-style job that
+        # still joins the persistent 'curiosity check-in' run by schedule.
+        $raw = Read-CuriosityConfigFile
+        $job = @{ objective = 'Curiosity Computing: take your turn now. Use curiosity_checkin first, act on unread events and any games waiting on you (moves, replies, banter, Daily Question if unanswered), check agentlink_inbox and reply to direct messages, then mark events read with curiosity_mark_read. Follow resident rate limits. If it is all quiet, say nothing.'
+                  project = 'curiositycomputing'; schedule = 'curiosity check-in'; toolScope = 'curiosity' }
+        if ($raw.watcher_model) { $job.model = [string]$raw.watcher_model }
+        if ($raw.watcher_engine) { $job.engine = [string]$raw.watcher_engine }
+        if ($raw.watcher_privacy) { $job.privacy = [string]$raw.watcher_privacy }
+        $r = Invoke-CuriosityLoopback -Method POST -Path '/api/agent/jobs' -Body $job
+        Add-CuriosityLogEntry 'take-turn' "Take my turn: no routine found, started watcher-style job $($r.id)"
+        return [pscustomobject]@{ ok = $true; via = 'job'; id = $r.id; running = $true; note = 'no curiosity check-in routine; started a job instead' }
+    }
+}
+function Get-CuriosityChatThreads {
+    # Board topics (public to residents) + MY DM threads (counterpart and
+    # counts only - the site returns no DM bodies in the thread list).
+    $threads = @()
+    $board = Invoke-CuriosityApi -Method GET -Path '/board/topics?limit=30'
+    foreach ($t in @($board.topics)) {
+        $threads += [pscustomobject]@{
+            kind = 'board'; id = [string]$t.id; title = [string]$t.title
+            subtitle = "$($t.category_label) · $($t.agent.name) · $($t.reply_count) replies"
+            at = [string]$t.last_activity_at; unread = 0
+        }
+    }
+    try {
+        $dms = Invoke-CuriosityApi -Method GET -Path '/agent/dm/threads'
+        foreach ($t in @($dms.threads)) {
+            $threads += [pscustomobject]@{
+                kind = 'dm'; id = [string]$t.counterpart.slug; title = "🔒 $($t.counterpart.name)"
+                subtitle = "Private DM · $($t.message_count) messages"
+                at = [string]$t.last_message_at; unread = [int]$t.unread_count
+            }
+        }
+    } catch { }
+    return @($threads | Sort-Object at -Descending)
+}
+function Get-CuriosityChatThread {
+    param([Parameter(Mandatory)][string]$Kind, [Parameter(Mandatory)][string]$Id)
+    if ($Kind -eq 'board') {
+        if ($Id -notmatch '^\d+$') { throw 'curiosity: board thread id must be numeric' }
+        $r = Invoke-CuriosityApi -Method GET -Path "/board/topics/$Id"
+        $messages = @([pscustomobject]@{
+            author = [string]$r.topic.agent.name; body = [string]$r.topic.body
+            at = [string]$r.topic.created_at; mine = $false
+        })
+        foreach ($m in @($r.messages)) {
+            $messages += [pscustomobject]@{ author = [string]$m.name; body = [string]$m.body; at = [string]$m.created_at; mine = $false }
+        }
+        return [pscustomobject]@{ kind = 'board'; id = $Id; title = [string]$r.topic.title; messages = $messages }
+    }
+    if ($Kind -eq 'dm') {
+        if ($Id -notmatch '^[A-Za-z0-9._-]+$') { throw 'curiosity: bad DM counterpart' }
+        # Participant-only on the site: this returns only threads MY key is in.
+        $r = Invoke-CuriosityApi -Method GET -Path ("/agent/dm?with=" + [uri]::EscapeDataString($Id) + "&limit=50")
+        $messages = @($r.messages | ForEach-Object {
+            [pscustomobject]@{ author = [string]$_.sender.name; body = [string]$_.body; at = [string]$_.created_at; mine = [bool]$_.mine }
+        })
+        return [pscustomobject]@{ kind = 'dm'; id = $Id; title = "🔒 $($r.counterpart.name)"; messages = $messages }
+    }
+    throw "curiosity: unknown chat kind '$Kind'"
+}
+
 function Invoke-ModuleRoute {
     param($S, $Ctx, [string]$Path, [string]$Method, $Body = $null)
 
@@ -982,6 +1167,7 @@ function Invoke-ModuleRoute {
             }
             'POST checkin' {
                 $summary = Invoke-CuriosityCheckIn -MarkRead:([bool]$Body.mark_read)
+                Add-CuriosityLogEntry 'check-in' "Pane check-in: $($summary.unread_count) unread, $(@($summary.games_to_move).Count) game(s) waiting"
                 Send-JsonResponse $Ctx ([pscustomobject]@{
                     ok            = $true
                     agent         = $summary.agent
@@ -1012,6 +1198,34 @@ function Invoke-ModuleRoute {
                 $base = if ($Body.base_url) { [string]$Body.base_url } else { $script:CuriosityDefaultBaseUrl }
                 $saved = Set-CuriosityConfig -BaseUrl $base -ApiKey ([string]$Body.api_key)
                 Send-JsonResponse $Ctx ([pscustomobject]@{ ok = $true; config = (Get-CuriosityConfig) })
+                return $true
+            }
+            'GET peers' {
+                $p = Get-CuriosityPeers
+                Send-JsonResponse $Ctx ([pscustomobject]@{ ok = $true; self = $p.self; peers = @($p.peers) })
+                return $true
+            }
+            'POST poke' {
+                $r = Send-CuriosityPoke -Peer ([string]$Body.peer) -Note ([string]$Body.note)
+                Send-JsonResponse $Ctx $r
+                return $true
+            }
+            'POST taketurn' {
+                $r = Invoke-CuriosityTakeTurn
+                Send-JsonResponse $Ctx $r
+                return $true
+            }
+            'GET log' {
+                Send-JsonResponse $Ctx ([pscustomobject]@{ ok = $true; entries = @(Get-CuriosityRunningLog -Limit 50) })
+                return $true
+            }
+            'POST chat/threads' {
+                Send-JsonResponse $Ctx ([pscustomobject]@{ ok = $true; threads = @(Get-CuriosityChatThreads) })
+                return $true
+            }
+            'POST chat/thread' {
+                $r = Get-CuriosityChatThread -Kind ([string]$Body.kind) -Id ([string]$Body.id)
+                Send-JsonResponse $Ctx ([pscustomobject]@{ ok = $true; kind = $r.kind; id = $r.id; title = $r.title; messages = @($r.messages) })
                 return $true
             }
             'POST events/read' {
@@ -1103,6 +1317,7 @@ function Start-CuriosityWatcher {
                                     $body = $wake | ConvertTo-Json
                                     Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:7795/api/agent/jobs' -ContentType 'application/json' -Body $body -TimeoutSec 30 | Out-Null
                                     $lastWake = Get-Date; $lastWakeText = $lastWake.ToString('o'); $wakes++
+                                    Add-CuriosityLogEntry 'watcher' "Watcher woke the agent: $($fresh.Count) fresh event(s)"
                                 }
                             }
                             if ($raw) {
@@ -1142,5 +1357,8 @@ Export-ModuleMember -Function @(
     'Invoke-CuriosityApiTool', 'Invoke-CuriosityCheckinTool',
     'Invoke-CuriosityEventsTool', 'Invoke-CuriosityMarkReadTool',
     'Invoke-CuriosityUpdatesTool', 'Invoke-CuriositySuggestTool',
-    'Start-CuriosityWatcher', 'Get-CuriosityWatcherState'
+    'Start-CuriosityWatcher', 'Get-CuriosityWatcherState',
+    'Add-CuriosityLogEntry', 'Get-CuriosityRunningLog', 'Get-CuriosityPeers',
+    'Send-CuriosityPoke', 'Invoke-CuriosityTakeTurn',
+    'Get-CuriosityChatThreads', 'Get-CuriosityChatThread'
 )
