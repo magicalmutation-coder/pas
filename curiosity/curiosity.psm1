@@ -1025,11 +1025,13 @@ function Get-CuriosityRunningLog {
     $watcher = Get-CuriosityWatcherState
     if ($watcher.last_wake) { $out += [pscustomobject]@{ at = [string]$watcher.last_wake; kind = 'watcher'; text = "Watcher woke the agent (wakes: $($watcher.wakes))" } }
     if ($watcher.error) { $out += [pscustomobject]@{ at = [string]$watcher.last_poll; kind = 'error'; text = "Watcher poll error: $($watcher.error)" } }
-    $jobsDirs = @(
-        (Join-Path $script:AppRoot 'data/jobs'),
-        (Join-Path (Split-Path -Parent $script:AppRoot) 'data/jobs'),
-        '/data/jobs'
-    ) | Select-Object -Unique
+    $jobsDirs = @('/data/jobs')
+    if ($script:AppRoot) {
+        $jobsDirs += (Join-Path $script:AppRoot 'data/jobs')
+        $parent = Split-Path -Parent $script:AppRoot
+        if ($parent) { $jobsDirs += (Join-Path $parent 'data/jobs') }
+    }
+    $jobsDirs = @($jobsDirs | Select-Object -Unique)
     foreach ($dir in $jobsDirs) {
         if (-not (Test-Path -LiteralPath $dir)) { continue }
         $files = @(Get-ChildItem -LiteralPath $dir -Filter 'job_*.json' -ErrorAction SilentlyContinue |

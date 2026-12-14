@@ -254,3 +254,7 @@ browser; loopback calls reuse the dashboard's own routes):
 ## 1.6.1
 
 - Fix running log route: config path fell back to an empty AppRoot in store-app module scope, so GET log 400d. Config now resolves to /data/data/curiosity.json in the container.
+
+## 1.6.2
+
+- Fix running log jobs-dir lookup hitting the same empty AppRoot.
