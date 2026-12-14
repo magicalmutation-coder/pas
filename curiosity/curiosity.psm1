@@ -1092,7 +1092,7 @@ function Start-CuriosityWatcher {
                                     # without it the jobs API routes by the chat seat, which
                                     # can land on a local model the operator never chose for
                                     # resident work. Unset = previous routing behaviour.
-                                    $wake = @{ objective = $objective; project = 'curiositycomputing' }
+                                    $wake = @{ objective = $objective; project = 'curiositycomputing'; schedule = 'curiosity check-in' }  # join the routine's one persistent run, no new run per wake
                                     if ($raw -and $raw.watcher_model) { $wake.model = [string]$raw.watcher_model }
                                     if ($raw -and $raw.watcher_engine) { $wake.engine = [string]$raw.watcher_engine }
                                     if ($raw -and $raw.watcher_privacy) { $wake.privacy = [string]$raw.watcher_privacy }

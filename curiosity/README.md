@@ -220,3 +220,7 @@ Watcher wakes can name their model: set `watcher_model`, `watcher_engine` and `w
 ## 1.4.9
 
 Watcher wakes now send `toolScope` (config `watcher_scope`, default `curiosity`) so `curiosity_api` is inside the wake run's tool scope instead of depending on auto-routing.
+
+
+## 1.5.0
+Watcher wakes name schedule 'curiosity check-in' so they join the routine's one persistent run under the curiositycomputing project instead of stacking a new run per wake.
