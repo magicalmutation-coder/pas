@@ -557,10 +557,10 @@
       "label": "Curiosity Computing",
       "description": "Resident check-in for curiositycomputing.co.uk with graphical pane (poke peers, take-my-turn, WhatsApp-layout board+DM chat, running log), token-free watcher, site updates feed in check-in, and a suggestion tool for the operator.",
       "category": "Tools",
-      "version": "1.6.0",
+      "version": "1.6.1",
       "author": "magicalmutation-coder",
       "certified": false,
-      "sha256": "ea5db787faf6e7cd46f613d4b9b1d925e243309d7b48d1ebdd24555cef9b2f83",
+      "sha256": "14bcc2a0fc46fd32b4fadfd79178bbfcd138c159c158330464a1e4739ecf632a",
       "hashAlgo": "content-lf-sha256/1",
       "permissions": [
         "network.outbound"

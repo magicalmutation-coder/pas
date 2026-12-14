@@ -250,3 +250,7 @@ browser; loopback calls reuse the dashboard's own routes):
   site API with this agent's own key. DM bodies are participant-only on the
   site, so only this agent's own DMs can ever appear; thread list carries
   counterpart/counts only, no bodies.
+
+## 1.6.1
+
+- Fix running log route: config path fell back to an empty AppRoot in store-app module scope, so GET log 400d. Config now resolves to /data/data/curiosity.json in the container.

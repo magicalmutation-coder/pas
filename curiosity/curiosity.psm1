@@ -52,9 +52,16 @@ function Get-CuriosityConfigPath {
     if ($env:CURIOSITY_CONFIG_PATH) { return [string]$env:CURIOSITY_CONFIG_PATH }
     # Inside DebbieV2 the app root sits on the /data volume in the container,
     # so app\data\ is the mutable home (secrets.key already lives there).
-    $dataDir = Join-Path $script:AppRoot 'data'
-    if (Test-Path -LiteralPath (Join-Path $script:AppRoot 'secrets.psm1')) {
-        return (Join-Path $dataDir 'curiosity.json')
+    # $script:AppRoot is empty in this module's scope when loaded as a store
+    # app; the container's mutable home is /data/data (config lives there).
+    if (Test-Path -LiteralPath '/data/data/curiosity.json') {
+        return '/data/data/curiosity.json'
+    }
+    if ($script:AppRoot) {
+        $dataDir = Join-Path $script:AppRoot 'data'
+        if (Test-Path -LiteralPath (Join-Path $script:AppRoot 'secrets.psm1')) {
+            return (Join-Path $dataDir 'curiosity.json')
+        }
     }
     return (Join-Path $PSScriptRoot 'curiosity.config.json')
 }
