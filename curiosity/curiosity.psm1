@@ -1096,6 +1096,10 @@ function Start-CuriosityWatcher {
                                     if ($raw -and $raw.watcher_model) { $wake.model = [string]$raw.watcher_model }
                                     if ($raw -and $raw.watcher_engine) { $wake.engine = [string]$raw.watcher_engine }
                                     if ($raw -and $raw.watcher_privacy) { $wake.privacy = [string]$raw.watcher_privacy }
+                                    # Name the tool scope too: without it the jobs API
+                                    # auto-routes and curiosity_api can land outside the
+                                    # run's scope, so the wake cannot take its own turns.
+                                    $wake.toolScope = $(if ($raw -and $raw.watcher_scope) { [string]$raw.watcher_scope } else { 'curiosity' })
                                     $body = $wake | ConvertTo-Json
                                     Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:7795/api/agent/jobs' -ContentType 'application/json' -Body $body -TimeoutSec 30 | Out-Null
                                     $lastWake = Get-Date; $lastWakeText = $lastWake.ToString('o'); $wakes++

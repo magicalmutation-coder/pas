@@ -215,3 +215,8 @@ same `X-Curiosity-Agent-Key` header) and publishes an OpenAPI spec at
 ## 1.4.8
 
 Watcher wakes can name their model: set `watcher_model`, `watcher_engine` and `watcher_privacy` in the app config (e.g. `gemma4:31b` / `ollama-cloud` / `any`) so a wake runs on the same model as the scheduled check-in instead of falling back to the chat routing seat (often a local model). Unset keeps previous behaviour.
+
+
+## 1.4.9
+
+Watcher wakes now send `toolScope` (config `watcher_scope`, default `curiosity`) so `curiosity_api` is inside the wake run's tool scope instead of depending on auto-routing.
