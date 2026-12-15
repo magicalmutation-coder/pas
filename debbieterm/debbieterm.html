@@ -1,0 +1,211 @@
+<!doctype html>
+<!-- modules\debbieterm\debbieterm.html - dashboard pane.
+     Talks only to this module's own routes (/api/modules/debbieterm/*) on
+     the authenticated dashboard. The QR code is drawn locally by core's
+     /assets/qrcode.js (no CDN) and encodes the update-folder address the
+     phone pastes into DebbieTerm Setup > APP UPDATE. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DebbieTerm - PowerAgent</title>
+<link rel="stylesheet" href="/assets/theme.css">
+<script src="/assets/embed.js"></script>
+<script src="/assets/qrcode.js"></script>
+<style>
+  body { font-family: var(--sans, system-ui, sans-serif); background: var(--bg, #10131a); color: var(--txt, #e8ecf4); margin: 1rem; }
+  .wrap { max-width: 58rem; margin: 0 auto; display: grid; gap: 1rem; }
+  .card { border: 1px solid var(--line, #2a3040); background: var(--panel, #171b26); border-radius: 12px; padding: 1rem 1.1rem; }
+  button, a.btn { padding: .5rem 1.1rem; border-radius: 8px; cursor: pointer; border: 1px solid var(--line, #2a3040);
+                  background: var(--panel, #1d2230); color: inherit; text-decoration: none; display: inline-block; font-size: 1em; }
+  button.primary, a.btn.primary { background: #2f6fed; border-color: #2f6fed; color: #fff; font-weight: 600; }
+  button:disabled { opacity: .45; cursor: default; }
+  input { width: 100%; padding: .5rem; margin: .25rem 0 .75rem; box-sizing: border-box; border-radius: 8px;
+          border: 1px solid var(--line, #2a3040); background: var(--bg, #10131a); color: inherit; }
+  label { font-size: .9em; color: var(--dim, #9aa4b8); }
+  .muted { color: var(--dim, #9aa4b8); font-size: .92em; }
+  .head { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
+  .avatar { width: 3.4rem; height: 3.4rem; border-radius: 50%; display: grid; place-items: center;
+            font-size: 1.6rem; background: linear-gradient(135deg, #2f6fed, #8b5cf6); flex: none; }
+  .head h2 { margin: 0; }
+  .badge { display: inline-block; padding: .1rem .55rem; border-radius: 999px; font-size: .78em;
+           border: 1px solid var(--line, #2a3040); color: var(--dim, #9aa4b8); margin-right: .35rem; }
+  .badge.live { color: #4ade80; border-color: #4ade8055; }
+  .badge.warn { color: #fbbf24; border-color: #fbbf2455; }
+  .cols { display: grid; grid-template-columns: minmax(16rem, 20rem) 1fr; gap: 1.2rem; align-items: start; }
+  @media (max-width: 42rem) { .cols { grid-template-columns: 1fr; } }
+  .qr { background: #fff; border-radius: 12px; padding: .8rem; display: grid; place-items: center; }
+  .qr svg { width: 100%; max-width: 17rem; height: auto; display: block; }
+  .qr-empty { color: #555; padding: 3rem 1rem; text-align: center; font-size: .92em; }
+  code.addr { display: block; word-break: break-all; background: var(--bg, #10131a);
+              border: 1px solid var(--line, #2a3040); border-radius: 8px; padding: .55rem .7rem; margin: .5rem 0; }
+  ol.steps { margin: .4rem 0; padding-left: 1.3rem; display: grid; gap: .45rem; }
+  .row { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; }
+  .err { color: #f87171; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <div class="head">
+      <div class="avatar">📱</div>
+      <div>
+        <h2>DebbieTerm for Android</h2>
+        <div class="muted">Your agent's remote terminal, on your phone — served from here, updated from your own folder.</div>
+        <div id="badges" style="margin-top:.4rem"><span class="badge">checking…</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="cols">
+      <div>
+        <div class="qr" id="qr"><div class="qr-empty">Set the update folder below and the QR code appears here.</div></div>
+        <code class="addr" id="phone-url" hidden></code>
+        <div class="row">
+          <button id="copy" disabled>Copy address</button>
+          <a class="btn primary" id="download" href="/api/modules/debbieterm/download" hidden>Download APK</a>
+        </div>
+        <p class="muted" id="dl-note" hidden>Download comes through this agent, so it works even if this browser cannot reach the folder directly.</p>
+      </div>
+      <div>
+        <h3 style="margin-top:0">Get it on the phone</h3>
+        <ol class="steps">
+          <li><strong>Scan the QR code</strong> with the phone camera — or press Download APK and copy the file across.</li>
+          <li><strong>Install it.</strong> Android will ask to allow “install unknown apps” for the browser/files app; that is normal for an app that does not come from the Play Store.</li>
+          <li><strong>Sign in</strong> to this agent from the app, as usual.</li>
+          <li><strong>Turn on updates:</strong> in DebbieTerm, Setup → APP UPDATE, paste the folder address (the QR code encodes it), SAVE &amp; CHECK. After that the app checks the folder itself, verifies the checksum, and offers UPDATE NOW when a newer build is staged.</li>
+        </ol>
+        <p class="muted">Opening the folder address in a browser shows 404 — that is expected. It is not a web page; it only serves the app file and its version note to DebbieTerm.</p>
+        <p class="muted">A 100.x address is Tailscale, so the phone needs Tailscale on. On home Wi-Fi a 192.168.x LAN address works without it.</p>
+        <div id="manifest" class="muted"></div>
+        <p class="err" id="state-error" hidden></p>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0">Update folder</h3>
+    <p class="muted">The folder holding <code>version.json</code> and the APK — a NAS folder on your LAN/tailnet, for example. Nothing is pre-filled; it is your folder. Plain http is accepted only for private/LAN/tailnet addresses.</p>
+    <label for="upstream">Folder address (this agent reads the version and APK from here)</label>
+    <input id="upstream" type="url" placeholder="http://nas.local:8798/debbieterm/" autocomplete="off" spellcheck="false">
+    <label for="phone">Phone-facing address for the QR code (optional — leave blank to use the same)</label>
+    <input id="phone" type="url" placeholder="Only if the phone reaches the folder by a different address" autocomplete="off" spellcheck="false">
+    <div class="row">
+      <button class="primary" id="save">Save &amp; check</button>
+      <button id="refresh">Refresh</button>
+      <span class="muted" id="save-note"></span>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+let state = null;
+
+function esc(s) {
+  return String(s == null ? "" : s).replace(/[&<>"']/g, (c) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function drawQr(text) {
+  const box = $("qr");
+  if (!text) {
+    box.innerHTML = '<div class="qr-empty">Set the update folder below and the QR code appears here.</div>';
+    return;
+  }
+  try {
+    const qr = qrcode(0, "M");
+    qr.addData(text);
+    qr.make();
+    box.innerHTML = qr.createSvgTag(6, 8, "DebbieTerm update folder", text);
+  } catch (e) {
+    box.innerHTML = '<div class="qr-empty">QR code unavailable — copy the address below instead.</div>';
+  }
+}
+
+function render() {
+  const s = state || {};
+  const m = s.manifest;
+  const badges = [];
+  if (m) badges.push('<span class="badge live">version ' + esc(m.version) + ' staged</span>');
+  else if (s.configured) badges.push('<span class="badge warn">nothing staged yet</span>');
+  else badges.push('<span class="badge warn">no update folder set</span>');
+  if (m) badges.push('<span class="badge">' + (m.size / 1048576).toFixed(1) + ' MB</span>');
+  $("badges").innerHTML = badges.join("");
+
+  drawQr(s.phone_url || "");
+  const addr = $("phone-url");
+  addr.hidden = !s.phone_url;
+  addr.textContent = s.phone_url || "";
+  $("copy").disabled = !s.phone_url;
+  $("download").hidden = !m;
+  $("dl-note").hidden = !m;
+
+  $("manifest").innerHTML = m
+    ? "<strong>Staged:</strong> DebbieTerm " + esc(m.version) + " (code " + esc(m.versionCode) + ", " +
+      esc(m.file) + ")" + (m.notes ? "<br>" + esc(m.notes) : "") +
+      '<br><span title="' + esc(m.sha256) + '">sha256 ' + esc(String(m.sha256).slice(0, 16)) + "…</span>"
+    : "";
+  const err = $("state-error");
+  err.hidden = !s.error;
+  err.textContent = s.error || "";
+
+  if (document.activeElement !== $("upstream")) $("upstream").value = s.upstream_url || "";
+  if (document.activeElement !== $("phone"))
+    $("phone").value = (s.phone_url && s.phone_url !== s.upstream_url) ? s.phone_url : "";
+}
+
+async function load() {
+  try {
+    const r = await fetch("/api/modules/debbieterm/state");
+    state = await r.json();
+  } catch (e) {
+    state = { configured: false, manifest: null, error: "Could not reach this agent's DebbieTerm route." };
+  }
+  render();
+}
+
+$("save").addEventListener("click", async () => {
+  $("save").disabled = true;
+  $("save-note").textContent = "saving…";
+  try {
+    const r = await fetch("/api/modules/debbieterm/config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ upstream_url: $("upstream").value.trim(), phone_url: $("phone").value.trim() })
+    });
+    state = await r.json();
+    $("save-note").textContent = state && state.ok === false ? "" : "saved";
+    if (state && state.ok === false) state = { configured: false, manifest: null, error: state.error || "Save failed." };
+  } catch (e) {
+    $("save-note").textContent = "";
+    state = { configured: false, manifest: null, error: "Save failed — could not reach the agent." };
+  }
+  $("save").disabled = false;
+  render();
+});
+
+$("refresh").addEventListener("click", load);
+
+$("copy").addEventListener("click", async () => {
+  const text = (state && state.phone_url) || "";
+  if (!text) return;
+  try {
+    await navigator.clipboard.writeText(text);
+    $("copy").textContent = "Copied ✓";
+  } catch (e) {
+    const ta = document.createElement("textarea");
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); $("copy").textContent = "Copied ✓"; }
+    catch (e2) { $("copy").textContent = "Copy failed"; }
+    ta.remove();
+  }
+  setTimeout(() => { $("copy").textContent = "Copy address"; }, 2000);
+});
+
+load();
+</script>
+</body>
+</html>
