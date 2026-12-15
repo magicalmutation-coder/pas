@@ -589,6 +589,25 @@
         "page.sameorigin",
         "server.code"
       ]
+    },
+    {
+      "name": "debbieterm",
+      "label": "DebbieTerm",
+      "description": "Get the DebbieTerm Android app from your own agent: current version, a QR code for the phone, APK download, and the update-folder address the app checks for new versions. The APK itself is staged in an update folder you control (e.g. a NAS); this app produces the code and serves the download.",
+      "category": "Tools",
+      "version": "1.0.0",
+      "author": "magicalmutation-coder",
+      "certified": false,
+      "sha256": "3bdd5e5254fb89d1b6704e514301ea6b716b95305d803f0a95c3b29b758722ab",
+      "hashAlgo": "content-lf-sha256/1",
+      "permissions": [
+        "network.outbound"
+      ],
+      "capabilities": [
+        "http.routes",
+        "page.sameorigin",
+        "server.code"
+      ]
     }
   ]
 }
